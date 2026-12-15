@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import test from 'node:test'
+import { OutputStreamBuffer } from '../../dist/process/output.js'
+import { makeTempDir, removeTempDir } from '../helpers/temp.js'
+
+test('small UTF-8 output stays in memory and never creates a spill file', () => {
+  const root = makeTempDir()
+  const buffer = new OutputStreamBuffer({ tailBytes: 64, spillBytes: 1024, spillPath: join(root, 'out.log') })
+  try {
+    const chunks = [Buffer.from('hello '), Buffer.from('中文OK', 'utf8')]
+    const all = Buffer.concat(chunks)
+    for (const chunk of chunks) buffer.push(chunk)
+
+    const tail = buffer.tail()
+    assert.equal(tail.text, 'hello 中文OK')
+    assert.equal(tail.truncated, false)
+    assert.equal(tail.spillPath, undefined)
+    assert.equal(existsSync(join(root, 'out.log')), false)
+    assert.deepEqual(buffer.readFrom(0), { text: 'hello 中文OK', nextOffset: all.length, lossy: false })
+    assert.deepEqual(buffer.readFrom(all.length), { text: '', nextOffset: all.length, lossy: false })
+    assert.equal(buffer.readFrom(0).text, 'hello 中文OK')
+
+    buffer.close()
+    buffer.push(Buffer.from('ignored after close'))
+    assert.equal(buffer.totalBytes, all.length)
+  } finally {
+    buffer.close()
+    removeTempDir(root)
+  }
+})
+
+test('overflow keeps the tail in memory, exposes lossy offset reads and spills the full bytes', () => {
+  const root = makeTempDir()
+  const spillPath = join(root, 'out.log')
+  const buffer = new OutputStreamBuffer({ tailBytes: 4, spillBytes: 1024, spillPath })
+  try {
+    const chunks = [Buffer.from('ab'), Buffer.from('中文', 'utf8'), Buffer.from('cd'), Buffer.from('ef')]
+    const all = Buffer.concat(chunks)
+    for (const chunk of chunks) buffer.push(chunk)
+
+    const tail = buffer.tail()
+    assert.equal(tail.truncated, true)
+    assert.equal(tail.spillPath, spillPath)
+    assert.equal(tail.text, 'cdef')
+    assert.deepEqual(readFileSync(spillPath), all)
+
+    const earliest = all.length - Buffer.byteLength(tail.text)
+    const tailRead = buffer.readFrom(earliest)
+    assert.deepEqual(tailRead, { text: 'cdef', nextOffset: all.length, lossy: false, spillPath })
+    const lossyRead = buffer.readFrom(0)
+    assert.deepEqual(lossyRead, { text: 'cdef', nextOffset: all.length, lossy: true, spillPath })
+    assert.equal(buffer.readFrom(0).text, lossyRead.text)
+  } finally {
+    buffer.close()
+    removeTempDir(root)
+  }
+})
+
+test('spill writes stop at spillBytes while the in-memory tail remains available', () => {
+  const root = makeTempDir()
+  const spillPath = join(root, 'out.log')
+  const buffer = new OutputStreamBuffer({ tailBytes: 4, spillBytes: 6, spillPath })
+  try {
+    buffer.push(Buffer.from('0123456789abcdefghij', 'utf8'))
+    const tail = buffer.tail()
+    assert.equal(tail.truncated, true)
+    assert.equal(tail.spillPath, spillPath)
+    assert.equal(tail.text, 'ghij')
+    assert.equal(readFileSync(spillPath, 'utf8'), '012345')
+  } finally {
+    buffer.close()
+    removeTempDir(root)
+  }
+})
+
+test('a truncated multi-byte tail may contain a replacement character while the spill stays byte-exact', () => {
+  const root = makeTempDir()
+  const spillPath = join(root, 'out.log')
+  const buffer = new OutputStreamBuffer({ tailBytes: 4, spillBytes: 1024, spillPath })
+  try {
+    const all = Buffer.from('中文', 'utf8')
+    buffer.push(all)
+    const tail = buffer.tail()
+    assert.equal(tail.truncated, true)
+    assert.equal(tail.text, '\ufffd文')
+    assert.deepEqual(readFileSync(spillPath), all)
+  } finally {
+    buffer.close()
+    removeTempDir(root)
+  }
+})
+
+test('a spill open failure leaves the retained tail without crashing', () => {
+  const root = makeTempDir()
+  const buffer = new OutputStreamBuffer({
+    tailBytes: 4,
+    spillBytes: 1024,
+    spillPath: join(root, 'missing-directory', 'out.log'),
+  })
+  try {
+    assert.doesNotThrow(() => buffer.push(Buffer.from('0123456789', 'utf8')))
+    const tail = buffer.tail()
+    assert.equal(tail.truncated, true)
+    assert.equal(tail.text, '6789')
+    assert.equal(tail.spillPath, undefined)
+    assert.equal(buffer.spilled, false)
+    assert.equal(buffer.readFrom(0).spillPath, undefined)
+  } finally {
+    buffer.close()
+    removeTempDir(root)
+  }
+})

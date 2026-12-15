@@ -1,0 +1,172 @@
+import { closeSync, openSync, writeSync } from 'node:fs'
+
+export const DEFAULT_OUTPUT_TAIL_BYTES = 64000
+export const DEFAULT_OUTPUT_SPILL_BYTES = 64 * 1024 * 1024
+
+export interface OutputStreamBufferOptions {
+  readonly tailBytes?: number
+  readonly spillBytes?: number
+  readonly spillPath: string
+}
+
+export interface OutputRead {
+  readonly text: string
+  readonly nextOffset: number
+  readonly lossy: boolean
+  readonly spillPath?: string
+}
+
+export interface OutputTail {
+  readonly text: string
+  readonly truncated: boolean
+  readonly spillPath?: string
+}
+
+interface BufferedChunk {
+  readonly at: number
+  readonly bytes: Buffer
+}
+
+/**
+ * Retains the tail of one output stream in memory and lazily spills the full
+ * byte stream to disk once the configured tail budget is exceeded.
+ */
+export class OutputStreamBuffer {
+  readonly #chunks: BufferedChunk[] = []
+  readonly #tailBytes: number
+  readonly #spillBytes: number
+  readonly #spillPath: string
+  #retainedBytes = 0
+  #total = 0
+  #spillFd: number | null = null
+  #spillAttempted = false
+  #spillFailed = false
+  #spillWritten = 0
+  #spillTruncated = false
+  #closed = false
+
+  constructor(options: OutputStreamBufferOptions) {
+    const tailBytes = options.tailBytes ?? DEFAULT_OUTPUT_TAIL_BYTES
+    const spillBytes = options.spillBytes ?? DEFAULT_OUTPUT_SPILL_BYTES
+    if (!Number.isInteger(tailBytes) || tailBytes <= 0) throw new Error('tailBytes must be a positive integer')
+    if (!Number.isInteger(spillBytes) || spillBytes <= 0) throw new Error('spillBytes must be a positive integer')
+    this.#tailBytes = tailBytes
+    this.#spillBytes = spillBytes
+    this.#spillPath = options.spillPath
+  }
+
+  get totalBytes(): number {
+    return this.#total
+  }
+
+  get spilled(): boolean {
+    return this.#spillAttempted && !this.#spillFailed
+  }
+
+  push(buffer: Buffer): void {
+    if (this.#closed || buffer.length === 0) return
+    const at = this.#total
+    this.#total += buffer.length
+
+    if (!this.#spillAttempted && this.#total > this.#tailBytes) this.#startSpill()
+    if (this.#spillFd !== null && !this.#spillFailed) {
+      try {
+        this.#writeSpill(buffer)
+      } catch {
+        this.#failSpill()
+      }
+    }
+
+    this.#chunks.push({ at, bytes: buffer })
+    this.#retainedBytes += buffer.length
+    while (this.#chunks.length > 1) {
+      const first = this.#chunks[0]
+      if (first === undefined || this.#retainedBytes - first.bytes.length < this.#tailBytes) break
+      this.#chunks.shift()
+      this.#retainedBytes -= first.bytes.length
+    }
+    if (this.#chunks.length === 1) {
+      const only = this.#chunks[0]
+      if (only !== undefined && this.#retainedBytes > this.#tailBytes) {
+        const keep = only.bytes.subarray(only.bytes.length - this.#tailBytes)
+        this.#chunks[0] = { at: only.at + (only.bytes.length - keep.length), bytes: keep }
+        this.#retainedBytes = keep.length
+      }
+    }
+  }
+
+  #startSpill(): void {
+    this.#spillAttempted = true
+    try {
+      this.#spillFd = openSync(this.#spillPath, 'w')
+      for (const chunk of this.#chunks) this.#writeSpill(chunk.bytes)
+    } catch {
+      this.#failSpill()
+    }
+  }
+
+  #writeSpill(buffer: Buffer): void {
+    if (this.#spillTruncated) return
+    if (this.#spillFd === null) throw new Error('spill file is not open')
+    const room = this.#spillBytes - this.#spillWritten
+    if (room <= 0) {
+      this.#spillTruncated = true
+      return
+    }
+    const slice = buffer.length <= room ? buffer : buffer.subarray(0, room)
+    writeSync(this.#spillFd, slice)
+    this.#spillWritten += slice.length
+    if (slice.length < buffer.length) this.#spillTruncated = true
+  }
+
+  #failSpill(): void {
+    this.#spillFailed = true
+    if (this.#spillFd !== null) {
+      try {
+        closeSync(this.#spillFd)
+      } catch {
+        // The spill descriptor is already unusable; the in-memory tail remains.
+      }
+      this.#spillFd = null
+    }
+  }
+
+  readFrom(fromByte: number): OutputRead {
+    const total = this.#total
+    const extra = this.spilled ? { spillPath: this.#spillPath } : {}
+    if (fromByte >= total) return { text: '', nextOffset: total, lossy: false, ...extra }
+    const earliest = this.#chunks[0]?.at ?? total
+    const lossy = fromByte < earliest
+    const start = lossy ? earliest : fromByte
+    const parts: Buffer[] = []
+    for (const chunk of this.#chunks) {
+      const end = chunk.at + chunk.bytes.length
+      if (end <= start) continue
+      const offset = Math.max(0, start - chunk.at)
+      parts.push(offset === 0 ? chunk.bytes : chunk.bytes.subarray(offset))
+    }
+    return { text: Buffer.concat(parts).toString('utf8'), nextOffset: total, lossy, ...extra }
+  }
+
+  tail(): OutputTail {
+    const earliest = this.#chunks[0]?.at ?? 0
+    const read = this.readFrom(earliest)
+    return {
+      text: read.text,
+      truncated: this.#total > this.#tailBytes,
+      ...(this.spilled ? { spillPath: this.#spillPath } : {}),
+    }
+  }
+
+  close(): void {
+    this.#closed = true
+    if (this.#spillFd !== null) {
+      try {
+        closeSync(this.#spillFd)
+      } catch {
+        // Best effort: the bytes already reached the disk.
+      }
+      this.#spillFd = null
+    }
+  }
+}
