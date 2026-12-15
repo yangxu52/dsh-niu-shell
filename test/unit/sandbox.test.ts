@@ -1,0 +1,277 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
+import { approveRequestedMode } from '../../dist/sandbox/approval.js'
+import { classifySettled, foregroundFacts, jobDetailNote, sandboxStartupFailure, spawnFailureNote } from '../../dist/sandbox/outcome.js'
+import {
+  REQUIRED_HELPERS,
+  confineArgv,
+  missingSandboxHelpers,
+  notesFor,
+  runnerFailureMarker,
+  sandboxSupport,
+  standingPolicy,
+} from '../../dist/sandbox/policy.js'
+import type { ContextLike, SandboxHelpers, SandboxSupport } from '../../dist/sandbox/policy.js'
+import type { ProcessResult } from '../../dist/process/launch.js'
+
+class FakeUnavailableError extends Error {
+  constructor(mode: string, detail?: string) {
+    super(`sandbox unavailable: ${mode}${detail === undefined ? '' : `: ${detail}`}`)
+    this.name = 'SandboxUnavailableError'
+  }
+}
+
+class FakeEscalationError extends Error {
+  readonly code: string
+  constructor(message: string, code: string) {
+    super(message)
+    this.name = 'SandboxEscalationError'
+    this.code = code
+  }
+}
+
+function makeHelpers(overrides: Partial<SandboxHelpers> = {}): SandboxHelpers {
+  return {
+    ESCALATION_TARGETS: ['workspace-write', 'danger-full-access'],
+    sandboxDenialMarker: (mode) => `[sandbox: file access denied under ${mode} mode]`,
+    escalationHintMarker: (subject) => `[sandbox escalation hint: ${subject}]`,
+    classifyRunnerFailure: (_exitCode, stderr, rules) =>
+      rules.some((rule) => rule.fatalSignatures.some((signature) => stderr.includes(signature))) ? { detail: 'runner failed' } : undefined,
+    matchesSignature: (_exitCode, stderr, signatures) => signatures.some((signature) => stderr.includes(signature)),
+    isRunnerSpawnFailure: (error, program, _workdir) => error instanceof Error && error.message.includes('runner spawn failed') && program === 'runner.exe',
+    SandboxUnavailableError: FakeUnavailableError,
+    SandboxEscalationError: FakeEscalationError,
+    validateEscalationArgs: (sandboxPermissions, justification) => {
+      if (sandboxPermissions !== undefined && (justification === undefined || justification.trim() === '')) {
+        throw new Error('escalation justification required')
+      }
+    },
+    approveEscalation: async (request) => request.requestedMode as SandboxMode,
+    ...overrides,
+  }
+}
+
+function supportWith(h: SandboxHelpers | undefined, available: boolean): SandboxSupport {
+  const services = new Map<string, unknown>(
+    available
+      ? [
+          ['sandbox', {}],
+          ['sandboxPolicy', {}],
+        ]
+      : []
+  )
+  return sandboxSupport({ get: (name) => services.get(name) }, h)
+}
+
+function isolatedCtx(): ContextLike {
+  return { get: () => undefined }
+}
+
+const policy: SandboxExecutionPolicy = { mode: 'workspace-write', workspaceRoot: 'C:\\workspace' }
+const readOnlyPolicy: SandboxExecutionPolicy = { mode: 'read-only', workspaceRoot: 'C:\\workspace' }
+const dangerPolicy: SandboxExecutionPolicy = { mode: 'danger-full-access', workspaceRoot: 'C:\\workspace' }
+const wrap: ConfinedArgv = {
+  argv: ['runner.exe', '--', 'C:\\niu.exe', '-c', 'echo hi'],
+  enforcement: 'partial',
+  denialSignatures: ['EACCES'],
+  runnerFailureRules: [{ fatalSignatures: ['RUNNER_FAILED'] }],
+}
+
+function processResult(exitCode: number | null, stderr = '', stdout = ''): ProcessResult {
+  return {
+    exitCode,
+    signal: null,
+    timedOut: false,
+    aborted: false,
+    stdout: { text: stdout, truncated: false },
+    stderr: { text: stderr, truncated: false },
+  }
+}
+
+test('missingSandboxHelpers reports every missing seam export', () => {
+  assert.equal(missingSandboxHelpers(makeHelpers()).length, 0)
+  const missing = missingSandboxHelpers({})
+  assert.deepEqual(missing.sort(), [...REQUIRED_HELPERS].sort())
+  assert.deepEqual(missingSandboxHelpers({ ...makeHelpers(), matchesSignature: undefined }), ['matchesSignature'])
+})
+
+test('sandboxSupport exposes escalation modes and notes only with mounted services', () => {
+  const support = supportWith(makeHelpers(), true)
+  assert.equal(support.available, true)
+  assert.deepEqual(support.escalationModes, ['workspace-write', 'danger-full-access'])
+  assert.deepEqual(support.notes({ mode: 'workspace-write', denied: true }), [
+    '[sandbox: file access denied under workspace-write mode]',
+    '[sandbox escalation hint: command]',
+  ])
+
+  const withoutServices = supportWith(makeHelpers(), false)
+  assert.equal(withoutServices.available, false)
+  assert.deepEqual(withoutServices.escalationModes, [])
+  assert.deepEqual(withoutServices.notes({ mode: 'workspace-write', denied: true }), ['[sandbox: file access denied under workspace-write mode]'])
+})
+
+test('notesFor prefers the runner-failure marker over a denial and emits nothing when allowed', () => {
+  const h = makeHelpers()
+  assert.deepEqual(notesFor({ mode: 'read-only', denied: true, runnerFailed: true }, h, ['workspace-write']), [runnerFailureMarker('read-only')])
+  assert.deepEqual(notesFor({ mode: 'read-only', denied: false }, h, ['workspace-write']), [])
+  assert.deepEqual(notesFor({ mode: 'read-only', denied: true }, h, []), ['[sandbox: file access denied under read-only mode]'])
+})
+
+test('standingPolicy resolves the agent session and tolerates no agent or resolver', () => {
+  const agent = { session: { id: 'session-1' } }
+  let seen: unknown
+  const ctx: ContextLike = {
+    get: (name) =>
+      name === 'sandboxPolicy'
+        ? {
+            resolve: (scope: unknown) => {
+              seen = scope
+              return policy
+            },
+          }
+        : undefined,
+  }
+  assert.equal(standingPolicy(ctx, agent), policy)
+  assert.deepEqual(seen, { session: agent.session })
+  assert.equal(standingPolicy(ctx, undefined), policy)
+  assert.deepEqual(seen, {})
+  assert.equal(standingPolicy(isolatedCtx(), agent), undefined)
+})
+
+test('confineArgv fails closed when the composition mounts an executor without a usable policy', async () => {
+  const argv = ['C:\\niu.exe', '-c', 'echo hi']
+  assert.equal(await confineArgv(isolatedCtx(), undefined, argv, undefined, undefined), undefined)
+  await assert.rejects(
+    confineArgv({ get: (name) => (name === 'sandbox' ? {} : undefined) }, undefined, argv, undefined, undefined),
+    /refusing to run the command unconfined/
+  )
+  await assert.rejects(
+    confineArgv(isolatedCtx(), undefined, argv, undefined, { ...supportWith(makeHelpers(), false), available: true }),
+    /no longer composed; refusing to run the command unconfined/
+  )
+  assert.equal(await confineArgv({ get: () => undefined }, dangerPolicy, argv, undefined, undefined), undefined)
+  await assert.rejects(confineArgv(isolatedCtx(), readOnlyPolicy, argv, undefined, undefined), /not loadable; refusing to run the command unconfined/)
+  await assert.rejects(confineArgv(isolatedCtx(), policy, argv, undefined, supportWith(makeHelpers(), true)), /sandbox unavailable: workspace-write/)
+})
+
+test('confineArgv passes the exact argv, policy and signal to sandbox.confine', async () => {
+  const argv = ['C:\\niu.exe', '-c', 'echo hi']
+  const controller = new AbortController()
+  let captured: { argv: readonly string[]; policy: unknown; signal: AbortSignal | undefined } | undefined
+  const sandbox = {
+    confine: async (seenArgv: readonly string[], seenPolicy: unknown, signal?: AbortSignal) => {
+      captured = { argv: seenArgv, policy: seenPolicy, signal }
+      return wrap
+    },
+  }
+  const ctx: ContextLike = { get: (name) => (name === 'sandbox' ? sandbox : undefined) }
+  const result = await confineArgv(ctx, policy, argv, controller.signal, supportWith(makeHelpers(), true))
+  assert.equal(result, wrap)
+  assert.ok(captured !== undefined)
+  assert.deepEqual(captured.argv, argv)
+  assert.equal(captured.policy, policy)
+  assert.equal(captured.signal, controller.signal)
+})
+
+test('approveRequestedMode is a no-op without a request or for the effective mode', async () => {
+  const exec = { callId: 'call-1', signal: new AbortController().signal }
+  assert.equal(await approveRequestedMode(isolatedCtx(), exec, {}, policy, undefined), undefined)
+  assert.equal(await approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write', justification: 'x' }, policy, undefined), undefined)
+  await assert.rejects(
+    approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write' }, undefined, undefined),
+    /no sandbox backend to escalate/
+  )
+})
+
+test('approveRequestedMode validates, escalates with the shared helper and returns the granted mode', async () => {
+  const exec = { callId: 'call-1', signal: new AbortController().signal, agent: { session: {} } }
+  await assert.rejects(
+    approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write', justification: 'Need write' }, readOnlyPolicy, undefined),
+    /no sandbox backend to escalate/
+  )
+  await assert.rejects(
+    approveRequestedMode(
+      isolatedCtx(),
+      exec,
+      { sandbox_permissions: 'workspace-write', justification: 'Need write' },
+      readOnlyPolicy,
+      supportWith(makeHelpers(), false)
+    ),
+    /no sandboxPolicy to escalate from/
+  )
+  await assert.rejects(
+    approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write' }, readOnlyPolicy, supportWith(makeHelpers(), true)),
+    /escalation justification required/
+  )
+
+  let request: unknown
+  let approval: unknown
+  const approvalToken = { request: async () => 'allowed-once' }
+  const ctx: ContextLike = { get: (name) => (name === 'approval' ? approvalToken : undefined) }
+  const h = makeHelpers({
+    approveEscalation: async (seenRequest, seenApproval) => {
+      request = seenRequest
+      approval = seenApproval
+      return seenRequest.requestedMode as SandboxMode
+    },
+  })
+  const granted = await approveRequestedMode(
+    ctx,
+    exec,
+    { sandbox_permissions: 'workspace-write', justification: 'Need write' },
+    readOnlyPolicy,
+    supportWith(h, true)
+  )
+  assert.equal(granted, 'workspace-write')
+  assert.deepEqual(request, {
+    requestedMode: 'workspace-write',
+    justification: 'Need write',
+    effectiveMode: 'read-only',
+    subject: 'command',
+  })
+  assert.deepEqual(approval, {
+    approver: approvalToken,
+    agent: exec.agent,
+    callId: 'call-1',
+    toolName: 'niu',
+    signal: exec.signal,
+  })
+})
+
+test('classifySettled reports denials, runner failures and unconfined facts', () => {
+  const support = supportWith(makeHelpers(), true)
+  assert.deepEqual(classifySettled(processResult(1, 'EACCES'), wrap, policy, support).sandbox, {
+    mode: 'workspace-write',
+    enforcement: 'partial',
+    denied: true,
+  })
+  const failed = classifySettled(processResult(1, 'RUNNER_FAILED'), wrap, policy, support)
+  assert.deepEqual(failed.sandbox, {
+    mode: 'workspace-write',
+    enforcement: 'partial',
+    denied: false,
+    runnerFailed: true,
+  })
+  assert.deepEqual(failed.runnerFailure, { detail: 'runner failed' })
+  assert.deepEqual(classifySettled(processResult(0), undefined, policy, support), {
+    sandbox: { mode: 'workspace-write', denied: false },
+  })
+  assert.deepEqual(classifySettled(processResult(0), undefined, undefined, support), {})
+  assert.throws(() => foregroundFacts(processResult(1, 'RUNNER_FAILED'), wrap, policy, support), /sandbox unavailable: workspace-write: runner failed/)
+  assert.equal(foregroundFacts(processResult(0), wrap, policy, support).sandbox?.denied, false)
+})
+
+test('sandboxStartupFailure, jobDetailNote and spawnFailureNote classify runner failures consistently', () => {
+  const support = supportWith(makeHelpers(), true)
+  const sandbox = { wrap, policy, support }
+  const runnerError = new Error('runner spawn failed')
+  assert.ok(sandboxStartupFailure(runnerError, sandbox, 'C:\\workspace') instanceof FakeUnavailableError)
+  assert.equal(sandboxStartupFailure(new Error('other'), sandbox, 'C:\\workspace'), undefined)
+  assert.equal(sandboxStartupFailure(runnerError, { wrap: undefined, policy, support }, 'C:\\workspace'), undefined)
+  assert.match(jobDetailNote(processResult(1, 'EACCES'), sandbox), /file access denied under workspace-write mode/)
+  assert.match(jobDetailNote(processResult(1, 'EACCES'), sandbox), /escalation hint/)
+  assert.equal(jobDetailNote(processResult(0), sandbox), '')
+  assert.match(spawnFailureNote(runnerError, sandbox, 'C:\\workspace'), /sandbox runner itself failed/)
+  assert.equal(spawnFailureNote(new Error('other'), sandbox, 'C:\\workspace'), '')
+})

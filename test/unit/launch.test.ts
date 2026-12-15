@@ -141,8 +141,9 @@ test('launchProcess times out, kills the process tree and has no surviving grand
 test('launchProcess aborts on AbortSignal and reports aborted', async () => {
   const root = makeTempDir()
   const controller = new AbortController()
+  let handle: ProcessHandle | undefined
   try {
-    const handle = launchNode(root, 'setInterval(() => {}, 1000)', {
+    handle = launchNode(root, 'setInterval(() => {}, 1000)', {
       signal: controller.signal,
       terminateGraceMs: 100,
     })
@@ -152,6 +153,7 @@ test('launchProcess aborts on AbortSignal and reports aborted', async () => {
     assert.equal(result.timedOut, false)
     assert.equal(handle.killReason(), 'tool call aborted')
   } finally {
+    if (handle !== undefined && handle.child.pid !== undefined) await waitForExit(handle.child.pid)
     removeTempDir(root)
   }
 })
