@@ -7,5 +7,17 @@ export function makeTempDir(prefix: string = 'dsh-niu-shell-test-'): string {
 }
 
 export function removeTempDir(path: string): void {
-  rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  // Windows can keep a directory busy briefly after its child process has exited.
+  const deadline = Date.now() + 10_000
+  for (;;) {
+    try {
+      rmSync(path, { recursive: true, force: true })
+      return
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      const retryable = code === 'EPERM' || code === 'EBUSY' || code === 'ENOTEMPTY'
+      if (!retryable || Date.now() >= deadline) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    }
+  }
 }
