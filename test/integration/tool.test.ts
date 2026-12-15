@@ -179,3 +179,24 @@ test('background jobs and timeout promotion work through the real niu process', 
   }
   assert.equal(jobs.size, 0)
 })
+
+test('promoteOnTimeout=false kills a timed-out foreground command even when jobs exist', { skip, timeout: 30000 }, async () => {
+  const jobs = new FakeJobs()
+  const h = harness(jobs)
+  const result = foregroundOf(await h.run({ description: 'No promote', command: 'sleep 5', timeoutMs: 100 }, { config: { promoteOnTimeout: false } }))
+  assert.equal(result.timedOut, true)
+  assert.equal(result.aborted, false)
+  assert.notEqual(result.exitCode, 0)
+  assert.equal(jobs.size, 0)
+  assert.match(renderForegroundResult(result), /\[timed out after 100ms\]/)
+})
+
+test('aborting a job-backed foreground command cleans up the job', { skip, timeout: 30000 }, async () => {
+  const jobs = new FakeJobs()
+  const h = harness(jobs)
+  const controller = new AbortController()
+  const running = h.run({ description: 'Abort with jobs', command: 'sleep 5' }, { signal: controller.signal })
+  setTimeout(() => controller.abort(), 100)
+  await assert.rejects(running, (error: unknown) => error instanceof Error && error.name === 'AbortError' && error.message === 'tool call aborted')
+  assert.equal(jobs.size, 0)
+})
