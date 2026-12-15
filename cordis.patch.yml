@@ -1,0 +1,20 @@
+# dsh-niu-shell — a `niu` tool backed by a bundled Niubash runtime.
+#
+# Inserts one host plugin row. The plugin registers the `niu` tool next to the
+# built-in `pwsh` tool (which it never touches) and adds a short prompt section
+# that prefers niu for bash work on Windows. Outside Windows it is inert.
+#
+# Config (all fields optional; defaults shown):
+#   runtimePath: ''             # explicit niu.exe path; authoritative when set
+#   defaultTimeoutMs: 120000    # default foreground timeout
+#   maxTimeoutMs: 600000        # cap for per-call timeout overrides
+#   outputTailBytes: 64000      # per-stream in-memory tail; overflow spills to a file
+#   outputSpillBytes: 67108864  # per-stream full-output spill cap
+#   terminateGraceMs: 3000      # kill escalation / pipe-drain grace
+#   enableRunInBackground: true # expose run_in_background while jobs are composed
+#   promoteOnTimeout: true      # timed-out foreground commands keep running as jobs
+#   promptGuidance: true        # inject the "prefer niu over pwsh" section
+- insert:
+    - id: niu
+      name: 'dsh-niu-shell'
+      config: {}
