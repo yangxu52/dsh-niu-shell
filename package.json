@@ -13,6 +13,12 @@
   },
   "homepage": "https://github.com/yangxu52/dsh-niu-shell#readme",
   "type": "module",
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
   "exports": {
     ".": "./dist/index.js",
     "./locale/*.json": "./locale/*.json",
