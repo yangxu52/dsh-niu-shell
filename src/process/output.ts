@@ -1,4 +1,4 @@
-import { closeSync, openSync, writeSync } from 'node:fs'
+import { closeSync, openSync, unlinkSync, writeSync } from 'node:fs'
 
 export const DEFAULT_OUTPUT_TAIL_BYTES = 64000
 export const DEFAULT_OUTPUT_SPILL_BYTES = 64 * 1024 * 1024
@@ -157,6 +157,11 @@ export class OutputStreamBuffer {
         // The spill descriptor is already unusable; the in-memory tail remains.
       }
       this.#spillFd = null
+    }
+    try {
+      unlinkSync(this.#spillPath)
+    } catch {
+      // A failure before the file was created leaves nothing to remove.
     }
   }
 
