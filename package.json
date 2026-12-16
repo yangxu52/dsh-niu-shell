@@ -36,10 +36,10 @@
     "icon.svg"
   ],
   "scripts": {
-    "clean": "node scripts/clean.mjs",
-    "build": "node scripts/clean.mjs && tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json",
+    "clean:dist": "rimraf dist",
+    "build": "pnpm run clean:dist && tsc -p tsconfig.build.json",
     "test": "pnpm run build && pnpm run typecheck && vitest run",
+    "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . --cache",
     "lint:fix": "eslint . --fix --cache",
     "format": "prettier --experimental-cli --write .",
