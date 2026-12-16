@@ -10,6 +10,7 @@ const TARGET = 'win32-x64'
 const BLOB_NAME = /^[0-9a-f]{64}$/
 const VERSION_NAME = /^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$/
 const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
+// eslint-disable-next-line no-control-regex -- reject control characters in Windows path segments
 const INVALID_SEGMENT_CHAR = /[<>:"\\|?*\u0000-\u001f]/
 
 function compare(a, b) {
@@ -102,7 +103,9 @@ function main(argv) {
   try {
     sourceRoot = realpathSync(sourceInput)
   } catch (error) {
-    throw new Error(`cannot resolve source directory ${sourceInput}: ${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(`cannot resolve source directory ${sourceInput}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    })
   }
   if (!lstatSync(sourceRoot).isDirectory()) throw new Error(`source path is not a directory: ${sourceRoot}`)
   if (isInside(sourceRoot, outDir)) throw new Error(`output directory must not be inside the source directory: ${outDir}`)

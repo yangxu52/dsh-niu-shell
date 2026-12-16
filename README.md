@@ -121,14 +121,15 @@ Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA 'dsh-niu-shell')
 ## 开发与测试
 
 ```powershell
-npm install
-npm test
-$env:DSH_NIU_IT = '1'; node --test 'test-dist/integration/*.test.js'   # 需先由 npm test 构建 test-dist
-npm run format:check
-npm pack --dry-run
+pnpm install
+pnpm test
+$env:DSH_NIU_IT = '1'; node --test 'test-dist/integration/*.test.js'   # 需先由 pnpm test 构建 test-dist
+pnpm run lint
+pnpm run format:check
+pnpm pack
 ```
 
-`npm test` 执行构建、类型检查与单元测试。集成测试默认跳过；设置 `DSH_NIU_IT=1` 后，使用真实 `niu.exe` 运行，覆盖 exitCode、UTF-8、pnpm 垫片、引号、workdir、超时终止、abort、truncated/spill、后台任务与超时转后台。DSH 内的安装、沙箱、禁用与卸载属于手工验证项目。
+设置 `DSH_NIU_IT=1` 后，集成测试使用真实 `niu.exe` 运行；否则跳过。
 
 ## 许可证
 

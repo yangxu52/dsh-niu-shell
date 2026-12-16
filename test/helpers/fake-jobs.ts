@@ -70,9 +70,8 @@ export class FakeJobs {
     if (job.settled) return Promise.resolve(job.view)
     return new Promise<JobView>((resolve, reject) => {
       let done = false
-      let timer: NodeJS.Timeout | undefined
       const cleanup = (): void => {
-        if (timer !== undefined) clearTimeout(timer)
+        clearTimeout(timer)
         signal?.removeEventListener('abort', onAbort)
       }
       const finish = (view: JobView): void => {
@@ -90,7 +89,7 @@ export class FakeJobs {
         reject(signal?.reason ?? new Error('aborted'))
       }
       job.waiters.push(finish)
-      timer = setTimeout(() => finish(job.view), timeoutMs)
+      const timer = setTimeout(() => finish(job.view), timeoutMs)
       signal?.addEventListener('abort', onAbort, { once: true })
       if (signal?.aborted) onAbort()
     })

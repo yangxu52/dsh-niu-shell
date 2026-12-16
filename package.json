@@ -41,11 +41,15 @@
     "build": "node scripts/clean.mjs && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "build:test": "tsc -p tsconfig.test.json",
-    "test": "npm run build && npm run build:test && npm run typecheck && node --test \"test-dist/**/*.test.js\"",
+    "test": "pnpm run build && pnpm run build:test && pnpm run typecheck && node --test \"test-dist/**/*.test.js\"",
+    "lint": "eslint . --cache",
+    "lint:fix": "eslint . --fix --cache",
     "format": "prettier --experimental-cli --write .",
     "format:check": "prettier --experimental-cli --check .",
-    "prepack": "npm run build",
-    "prepublishOnly": "npm test"
+    "release": "commit-and-tag-version -t v",
+    "prepack": "pnpm run build",
+    "prepublishOnly": "pnpm test",
+    "prepare": "husky"
   },
   "keywords": [
     "deepseek-harness",
@@ -61,6 +65,7 @@
     "node": "^24.22.3 || >=26.13.1",
     "dsh": "^0.3.0-rc.2"
   },
+  "packageManager": "pnpm@12.26.0",
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.2.0",
     "@deepseek-ai/dsh-sandbox": "^0.3.0-rc.2",
@@ -86,15 +91,27 @@
     }
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.2.3",
+    "@commitlint/config-conventional": "^21.3.0",
     "@deepseek-ai/cordis": "4.2.0",
     "@deepseek-ai/dsh-jobs": "^0.3.0-rc.2",
     "@deepseek-ai/dsh-sandbox": "0.3.0-rc.2",
     "@deepseek-ai/dsh-shell": "0.3.0-rc.2",
     "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
     "@deepseek-ai/schemastery": "3.20.0",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^24.0.0",
+    "commit-and-tag-version": "^13.5.0",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-prettier": "^5.5.7",
+    "globals": "^17.14.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
     "prettier": "^3.10.3",
-    "typescript": "^5.9.3"
+    "rimraf": "^6.1.4",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0"
   },
   "publishConfig": {
     "access": "public",
@@ -105,5 +122,14 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "lint-staged": {
+    "*.{js,mjs,cjs,ts,mts,cts}": [
+      "eslint --fix",
+      "prettier --experimental-cli --write"
+    ],
+    "!(*.js|*.mjs|*.cjs|*.ts|*.mts|*.cts)": [
+      "prettier --experimental-cli --write --ignore-unknown"
+    ]
   }
 }

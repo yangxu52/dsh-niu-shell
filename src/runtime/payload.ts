@@ -27,6 +27,7 @@ export interface LoadedPayload {
 const BLOB_NAME = /^[0-9a-f]{64}$/
 const NIUVERSION_NAME = /^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$/
 const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
+// eslint-disable-next-line no-control-regex -- reject control characters in Windows path segments
 const INVALID_SEGMENT_CHAR = /[<>:"\\|?*\u0000-\u001f]/
 
 function invalid(message: string): never {

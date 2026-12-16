@@ -44,7 +44,6 @@ export async function executeNiu(options: ExecuteNiuOptions, rawArgs: unknown, e
   validateArgs(rawArgs)
   const args = rawArgs
   const jobs = ctx.get('jobs') as JobRegistry | undefined
-  const backgroundEnabled = jobs !== undefined && config.enableRunInBackground
 
   if (args.run_in_background === true) {
     if (!config.enableRunInBackground) {
