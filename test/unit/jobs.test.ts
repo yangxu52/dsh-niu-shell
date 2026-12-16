@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
+import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type { JobRegistry } from '@deepseek-ai/dsh-jobs'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { startNiuJob, waitNiuJob } from '@/jobs/background.js'
@@ -126,7 +127,10 @@ test('waitNiuJob kills the job on caller abort, removes its record and throws Ab
     attached = startNiuJob(registry, args, exec, specFor(root, 'setInterval(() => {}, 1000)'), sandbox)
     const waiting = waitNiuJob(registry, attached, exec, root, 5000, sandbox, startupFailure)
     timer = setTimeout(() => controller.abort(), 100)
-    await assert.rejects(waiting, (error: unknown) => error instanceof Error && error.name === 'AbortError' && error.message === 'tool call aborted')
+    await assert.rejects(
+      waiting,
+      (error: unknown) => error instanceof HarnessError && error.name === 'AbortError' && error.message === 'tool call aborted' && error.code === 'ABORTED'
+    )
     assert.equal(fake.size, 0)
     const handle = attached.process()
     assert.ok(handle !== undefined)

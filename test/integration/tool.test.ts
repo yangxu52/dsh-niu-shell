@@ -126,7 +126,11 @@ test('aborting a foreground niu call rejects it as aborted', { skip, timeout: 30
   const controller = new AbortController()
   const running = harness().run({ description: 'Sleep', command: 'sleep 5' }, { signal: controller.signal })
   setTimeout(() => controller.abort(), 100)
-  await assert.rejects(running, (error: unknown) => error instanceof Error && error.name === 'AbortError' && error.message === 'tool call aborted')
+  await assert.rejects(
+    running,
+    (error: unknown) =>
+      error instanceof Error && error.name === 'AbortError' && error.message === 'tool call aborted' && (error as { code?: unknown }).code === 'ABORTED'
+  )
 })
 
 test('output over the in-memory tail is truncated and fully spilled', { skip, timeout: 30000 }, async () => {
@@ -210,6 +214,10 @@ test('aborting a job-backed foreground command cleans up the job', { skip, timeo
   const controller = new AbortController()
   const running = h.run({ description: 'Abort with jobs', command: 'sleep 5' }, { signal: controller.signal })
   setTimeout(() => controller.abort(), 100)
-  await assert.rejects(running, (error: unknown) => error instanceof Error && error.name === 'AbortError' && error.message === 'tool call aborted')
+  await assert.rejects(
+    running,
+    (error: unknown) =>
+      error instanceof Error && error.name === 'AbortError' && error.message === 'tool call aborted' && (error as { code?: unknown }).code === 'ABORTED'
+  )
   assert.equal(jobs.size, 0)
 })

@@ -1,3 +1,5 @@
+import { HarnessError } from '@deepseek-ai/dsh-llm'
+import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { TOO_LONG_GUIDANCE } from '../process/command-line.js'
 
 const NOT_STARTED_CODES = new Set(['ENOENT', 'EACCES', 'EPERM', 'EFTYPE', 'EINVAL', 'UNKNOWN'])
@@ -34,8 +36,8 @@ export function describeStartupError(error: unknown, executable: string): Error 
   return replacement
 }
 
-export function toolAborted(): Error {
-  const error = new Error('tool call aborted')
+export function toolAborted(): HarnessError {
+  const error = new HarnessError('tool call aborted', TOOL_ABORTED)
   error.name = 'AbortError'
   return error
 }
