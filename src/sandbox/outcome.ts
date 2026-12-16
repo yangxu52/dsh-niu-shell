@@ -1,7 +1,7 @@
 import type { ConfinedArgv, SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { ProcessResult } from '../process/launch.js'
-import type { SandboxFacts } from '../tool/types.js'
 import type { SandboxContext, SandboxHelpers, SandboxSupport } from './policy.js'
+import type { SandboxFacts } from './types.js'
 
 export interface SettledFacts {
   readonly sandbox?: SandboxFacts

@@ -1,7 +1,7 @@
-import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { subprocessSpawnFailure } from '@deepseek-ai/dsh-subprocess'
-import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { TOO_LONG_GUIDANCE } from '../process/command-line.js'
+
+export { toolAborted } from '../contracts.js'
 
 const NOT_STARTED_CODES = new Set(['ENOENT', 'EACCES', 'EPERM', 'EFTYPE', 'EINVAL', 'UNKNOWN'])
 
@@ -38,10 +38,4 @@ export function describeStartupError(error: unknown, executable: string): Error 
   }
   const classified = subprocessSpawnFailure(source, executable)
   return classified instanceof Error ? classified : source
-}
-
-export function toolAborted(): HarnessError {
-  const error = new HarnessError('tool call aborted', TOOL_ABORTED)
-  error.name = 'AbortError'
-  return error
 }

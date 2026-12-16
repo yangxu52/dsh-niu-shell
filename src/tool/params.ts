@@ -1,15 +1,8 @@
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { MAX_COMMAND_CHARS, TOO_LONG_GUIDANCE } from '../process/command-line.js'
+import type { NiuArgs } from '../contracts.js'
 
-export interface NiuArgs {
-  readonly description: string
-  readonly command: string
-  readonly timeoutMs?: number
-  readonly workdir?: string
-  readonly run_in_background?: boolean
-  readonly sandbox_permissions?: string
-  readonly justification?: string
-}
+export type { NiuArgs } from '../contracts.js'
 
 const KNOWN_ARGUMENTS = new Set(['description', 'command', 'timeoutMs', 'workdir', 'run_in_background', 'sandbox_permissions', 'justification'])
 

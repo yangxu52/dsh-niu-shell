@@ -1,5 +1,5 @@
 import type { ConfinedArgv, RunnerFailureRule, SandboxExecutionPolicy, SandboxMode, SandboxPolicy, SandboxProvider } from '@deepseek-ai/dsh-sandbox'
-import type { SandboxFacts } from '../tool/types.js'
+import type { SandboxFacts } from './types.js'
 
 export interface ContextLike {
   get(name: string): unknown

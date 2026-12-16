@@ -1,7 +1,6 @@
 import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
-import { TOOL_NAME } from '../prompt.js'
-import type { NiuArgs } from '../tool/params.js'
+import { TOOL_NAME, type NiuArgs } from '../contracts.js'
 import type { ContextLike, SandboxHelpers, SandboxSupport } from './policy.js'
 
 export interface ApprovalExecution {

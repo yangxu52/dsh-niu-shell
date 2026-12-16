@@ -1,7 +1,5 @@
 import { MAX_COMMAND_CHARS } from './process/command-line.js'
 
-export const TOOL_NAME = 'niu'
-
 const SHELL_CHOICE =
   'On this Windows host, niu is the default shell tool for bash-like command-line work: pipelines, loops, scripts, Unix tools, git, builds and tests. ' +
   'Use pwsh only when the task specifically needs PowerShell (.NET, registry, services, CIM/WMI, remoting); do not choose pwsh merely to launch git, node, pnpm, rg, or a POSIX script.'

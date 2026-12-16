@@ -16,8 +16,9 @@
 | 层         | 模块                                                                       | 职责                                                                                   |
 | ---------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | 入口与注册 | `src/index.ts`、`src/plugin/register.ts`、`src/prompt.ts`、`src/config.ts` | Cordis 入口、配置 schema、工具与提示段注册、能力刷新、生命周期清理                     |
-| 工具层     | `src/tool/*`                                                               | 参数校验、工具定义与呈现、执行编排、结果渲染、输出 schema 与结果类型                   |
-| 调度与策略 | `src/jobs/*`、`src/sandbox/*`                                              | jobs 适配与超时转后台；沙箱策略解析、升级审批、退出分类                                |
+| 共享契约   | `src/contracts.ts`、`src/sandbox/types.ts`                                 | 工具名、参数与结果 DTO、取消错误工厂；沙箱事实；不依赖工具、调度或进程实现             |
+| 工具层     | `src/tool/*`                                                               | 参数校验、工具定义与呈现、执行编排、结果渲染、输出 schema                              |
+| 调度与策略 | `src/jobs/*`、`src/sandbox/*`                                              | jobs 适配、超时转后台与后台输出渲染；沙箱策略解析、升级审批、退出分类                  |
 | 进程层     | `src/process/*`                                                            | 进程启动、超时与取消、进程树终止、流式输出捕获、环境构造、命令行长度校验、工作目录校验 |
 | 运行时层   | `src/runtime/*`                                                            | `runtimePath` / 内置运行时解析、payload 校验与物化缓存                                 |
 | 内置运行时 | `vendor/niu/1.5.7/`                                                        | niu 1.5.7 的 manifest 与按内容寻址的 blobs                                             |
@@ -35,7 +36,8 @@
 - `runtime/*`、`process/*` 等核心模块不访问 Cordis 宿主对象，可独立测试。
 - `config.ts` 使用 `@deepseek-ai/schemastery` 定义配置；`tool/*` 使用 `@deepseek-ai/dsh-tools` 的 `defineTool`、错误类型与输出 schema，并依赖 `@deepseek-ai/dsh-shell` 的 `parseExitStatus`。
 - `plugin/register.ts`、`jobs/background.ts`、`sandbox/*` 是宿主边界：读取 `ctx` 服务、使用宿主类型；`@deepseek-ai/*` 不打包进产物，与宿主共享实例。
-- `tool/*` 是工具契约的唯一定义来源，schema 与 TypeScript 类型保持一致。
+- 依赖方向为 工具层 → 调度与策略 → 进程层。`jobs/*`、`sandbox/*` 不导入 `tool/*`、`prompt.ts`、`plugin/*`；`sandbox/*` 也不导入 `jobs/*`。跨层共享的工具名、参数与结果 DTO 位于 `src/contracts.ts`，由 `test/unit/layering.test.ts` 守护。
+- `src/contracts.ts` 是跨层工具契约（工具名、参数形状、结果 DTO）的唯一定义来源；`src/tool/schema.ts` 的 output schema 与结果类型保持一致。`src/tool/types.ts` 仅保留兼容再导出。
 
 ## 3. 对外标识
 
