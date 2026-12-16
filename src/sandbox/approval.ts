@@ -1,4 +1,5 @@
 import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
+import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { TOOL_NAME } from '../prompt.js'
 import type { NiuArgs } from '../tool/params.js'
 import type { ContextLike, SandboxHelpers, SandboxSupport } from './policy.js'
@@ -19,14 +20,14 @@ export async function approveRequestedMode(
   const sandboxPermissions = args.sandbox_permissions
   const justification = sandboxPermissions === undefined && args.justification?.trim() === '' ? undefined : args.justification
   if (sandboxPermissions === undefined && justification === undefined) return undefined
-  if (sandboxPermissions !== undefined && sandboxPermissions === standing?.mode) return undefined
 
   const h: SandboxHelpers | undefined = support?.h
   if (h === undefined) {
-    throw new Error('sandbox_permissions is not available in this composition (no sandbox backend to escalate)')
+    throw new ToolArgsError(['sandbox_permissions and justification are not available in this composition (no sandboxing executor to escalate)'])
   }
   h.validateEscalationArgs(sandboxPermissions, justification)
   if (sandboxPermissions === undefined) return undefined
+  if (sandboxPermissions === standing?.mode) return undefined
   if (standing === undefined || support === undefined || support.escalationModes.length === 0) {
     throw new h.SandboxEscalationError(
       'sandbox_permissions is not available in this composition (no sandboxPolicy to escalate from)',

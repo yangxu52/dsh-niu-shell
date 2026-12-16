@@ -26,3 +26,25 @@ test('executeNiu rejects an argv that exceeds the command-line budget after quot
     (error: unknown) => error instanceof ToolArgsError && /Command line too long/.test(error.message)
   )
 })
+
+test('run_in_background=true is rejected with ToolArgsError when disabled', async () => {
+  await assert.rejects(
+    executeNiu(
+      { ctx: context(), config: { ...DEFAULT_CONFIG, enableRunInBackground: false }, runtime, support: undefined },
+      { description: 'Run in the background', command: 'echo hi', run_in_background: true },
+      exec()
+    ),
+    (error: unknown) => error instanceof ToolArgsError && /run_in_background is disabled for this deployment/.test(error.message)
+  )
+})
+
+test('unadvertised escalation fields are rejected with ToolArgsError', async () => {
+  await assert.rejects(
+    executeNiu(
+      { ctx: context(), config: DEFAULT_CONFIG, runtime, support: undefined },
+      { description: 'Escalate', command: 'echo hi', sandbox_permissions: 'workspace-write', justification: 'Need writes' },
+      exec()
+    ),
+    (error: unknown) => error instanceof ToolArgsError && /not available in this composition/.test(error.message)
+  )
+})

@@ -47,11 +47,15 @@ export async function executeNiu(options: ExecuteNiuOptions, rawArgs: unknown, e
 
   if (args.run_in_background === true) {
     if (!config.enableRunInBackground) {
-      throw new Error('run_in_background is disabled for this deployment (enableRunInBackground: false)')
+      throw new ToolArgsError(['run_in_background is disabled for this deployment (enableRunInBackground: false)'])
     }
     if (jobs === undefined) {
       throw new ToolContextUnavailableError('background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs')
     }
+  }
+  const escalationAdvertised = (support?.escalationModes.length ?? 0) > 0
+  if (!escalationAdvertised && (args.sandbox_permissions !== undefined || (args.justification ?? '').trim() !== '')) {
+    throw new ToolArgsError(['sandbox_permissions and justification are not available in this composition (no sandboxing executor to escalate)'])
   }
 
   const standing = standingPolicy(ctx, exec.agent)

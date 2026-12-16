@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
+import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { approveRequestedMode } from '@/sandbox/approval.js'
 import { classifySettled, foregroundFacts, jobDetailNote, sandboxStartupFailure, spawnFailureNote } from '@/sandbox/outcome.js'
 import { REQUIRED_HELPERS, confineArgv, missingSandboxHelpers, notesFor, runnerFailureMarker, sandboxSupport, standingPolicy } from '@/sandbox/policy.js'
@@ -37,6 +38,9 @@ function makeHelpers(overrides: Partial<SandboxHelpers> = {}): SandboxHelpers {
     validateEscalationArgs: (sandboxPermissions, justification) => {
       if (sandboxPermissions !== undefined && (justification === undefined || justification.trim() === '')) {
         throw new Error('escalation justification required')
+      }
+      if (sandboxPermissions === undefined && justification !== undefined) {
+        throw new Error('justification requires sandbox_permissions')
       }
     },
     approveEscalation: async (request) => request.requestedMode as SandboxMode,
@@ -169,10 +173,29 @@ test('confineArgv passes the exact argv, policy and signal to sandbox.confine', 
 test('approveRequestedMode is a no-op without a request or for the effective mode', async () => {
   const exec = { callId: 'call-1', signal: new AbortController().signal }
   assert.equal(await approveRequestedMode(isolatedCtx(), exec, {}, policy, undefined), undefined)
-  assert.equal(await approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write', justification: 'x' }, policy, undefined), undefined)
+  assert.equal(
+    await approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write', justification: 'x' }, policy, supportWith(makeHelpers(), false)),
+    undefined
+  )
+})
+
+test('approveRequestedMode reports escalation fields as a ToolArgsError when no sandbox helpers exist', async () => {
+  const exec = { callId: 'call-1', signal: new AbortController().signal }
   await assert.rejects(
-    approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write' }, undefined, undefined),
-    /no sandbox backend to escalate/
+    approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write', justification: 'x' }, policy, undefined),
+    (error: unknown) => error instanceof ToolArgsError && /not available in this composition/.test(error.message)
+  )
+})
+
+test('approveRequestedMode validates justification pairing even for the effective mode', async () => {
+  const exec = { callId: 'call-1', signal: new AbortController().signal }
+  await assert.rejects(
+    approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write' }, policy, supportWith(makeHelpers(), false)),
+    /escalation justification required/
+  )
+  await assert.rejects(
+    approveRequestedMode(isolatedCtx(), exec, { justification: 'Need write' }, policy, supportWith(makeHelpers(), false)),
+    /justification requires sandbox_permissions/
   )
 })
 
@@ -180,7 +203,7 @@ test('approveRequestedMode validates, escalates with the shared helper and retur
   const exec = { callId: 'call-1', signal: new AbortController().signal, agent: { session: {} } }
   await assert.rejects(
     approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write', justification: 'Need write' }, readOnlyPolicy, undefined),
-    /no sandbox backend to escalate/
+    (error: unknown) => error instanceof ToolArgsError && /not available in this composition/.test(error.message)
   )
   await assert.rejects(
     approveRequestedMode(
