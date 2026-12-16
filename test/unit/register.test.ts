@@ -3,9 +3,11 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
+import * as sandboxModule from '@deepseek-ai/dsh-sandbox'
 import type { PromptSection } from '@deepseek-ai/dsh-system-prompt'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { applyNiu } from '@/plugin/register.js'
+import type { SandboxHelpers } from '@/sandbox/policy.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 
 interface FakeContext {
@@ -13,28 +15,70 @@ interface FakeContext {
   readonly logs: string[]
   readonly tools: Map<string, ToolDefinition>
   readonly sections: PromptSection[]
+  setState(state: number): void
+  setServices(patch: Record<string, unknown | undefined>): void
+  failNextRegisters(count?: number): void
   dispose(): void
 }
 
-function makeFakeContext(root: string, extraServices: Record<string, unknown> = {}): FakeContext {
+interface FakeInjectRecord {
+  readonly deps: readonly string[]
+  readonly callback: (child: { effect: (execute: () => unknown) => () => void }) => void
+  readonly cleanups: Array<() => void>
+  active: boolean
+}
+
+function makeFakeContext(root: string, extraServices: Record<string, unknown> = {}, initialState = 2): FakeContext {
   const logs: string[] = []
   const tools = new Map<string, ToolDefinition>()
   const sections: PromptSection[] = []
   const disposers: Array<() => void> = []
+  const injects: FakeInjectRecord[] = []
+  const statusListeners = new Set<(fiber: unknown, oldState: number) => void>()
+  const fiber = { state: initialState }
+  let failuresRemaining = 0
   const services = new Map<string, unknown>([
     ['workingDirectory', { ensure: async () => root }],
     ['shellEnv', { collect: () => ({}) }],
     ...Object.entries(extraServices),
   ])
+  const depsAvailable = (record: FakeInjectRecord): boolean => record.deps.every((name) => services.has(name))
+  const childContext = (record: FakeInjectRecord): { effect: (execute: () => unknown) => () => void } => ({
+    effect: (execute) => {
+      const disposer = execute()
+      if (typeof disposer === 'function') record.cleanups.push(disposer as () => void)
+      return () => {}
+    },
+  })
+  const deactivate = (record: FakeInjectRecord): void => {
+    if (!record.active) return
+    record.active = false
+    for (const cleanup of record.cleanups.splice(0).reverse()) cleanup()
+  }
+  const syncInjections = (): void => {
+    for (const record of injects) {
+      if (record.active && !depsAvailable(record)) deactivate(record)
+    }
+    for (const record of injects) {
+      if (!record.active && depsAvailable(record)) {
+        record.active = true
+        record.callback(childContext(record))
+      }
+    }
+  }
   const ctx = {
     logger: {
       warn: (message: string) => logs.push(`warn:${message}`),
       info: (message: string) => logs.push(`info:${message}`),
     },
-    fiber: { state: 2 },
+    fiber,
     get: (name: string) => services.get(name),
     tools: {
       register: (definition: ToolDefinition) => {
+        if (failuresRemaining > 0) {
+          failuresRemaining -= 1
+          throw new Error('register boom')
+        }
         tools.set(definition.name, definition)
         return () => {
           if (tools.get(definition.name) === definition) tools.delete(definition.name)
@@ -53,28 +97,85 @@ function makeFakeContext(root: string, extraServices: Record<string, unknown> = 
       if (typeof disposer === 'function') disposers.push(disposer as () => void)
       return () => {}
     },
-    inject: () => () => {},
+    on: (name: string, listener: (fiber: unknown, oldState: number) => void) => {
+      if (name === 'internal/status') statusListeners.add(listener)
+      return () => {
+        statusListeners.delete(listener)
+      }
+    },
+    inject: (deps: string[], callback: FakeInjectRecord['callback']) => {
+      const record: FakeInjectRecord = { deps: [...deps], callback, cleanups: [], active: false }
+      injects.push(record)
+      syncInjections()
+      return () => {
+        deactivate(record)
+        const index = injects.indexOf(record)
+        if (index >= 0) injects.splice(index, 1)
+      }
+    },
   } as unknown as Context
   return {
     ctx,
     logs,
     tools,
     sections,
+    setState: (state) => {
+      const previous = fiber.state
+      if (previous === state) return
+      fiber.state = state
+      for (const listener of [...statusListeners]) listener(fiber, previous)
+    },
+    setServices: (patch) => {
+      for (const [name, value] of Object.entries(patch)) {
+        if (value === undefined) services.delete(name)
+        else services.set(name, value)
+      }
+      syncInjections()
+    },
+    failNextRegisters: (count = 1) => {
+      failuresRemaining = count
+    },
     dispose: () => {
       for (const disposer of disposers.splice(0)) disposer()
+      for (const record of [...injects].reverse()) deactivate(record)
+      injects.length = 0
+      statusListeners.clear()
     },
   }
 }
 
-async function waitForTool(fake: FakeContext, name: string, timeoutMs = 5000): Promise<ToolDefinition> {
+function toolParameters(definition: ToolDefinition): Record<string, unknown> {
+  return (definition.parameters as { properties?: Record<string, unknown> }).properties ?? {}
+}
+
+async function waitForTool(
+  fake: FakeContext,
+  name: string,
+  accept: (definition: ToolDefinition) => boolean = () => true,
+  timeoutMs = 5000
+): Promise<ToolDefinition> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const definition = fake.tools.get(name)
-    if (definition !== undefined) return definition
+    if (definition !== undefined && accept(definition)) return definition
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
   assert.fail(`tool ${name} was not registered; logs:\n${fake.logs.join('\n')}`)
 }
+
+const sandboxHelpers = sandboxModule as unknown as SandboxHelpers
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, resolve, reject }
+}
+
+const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 test('applyNiu registers niu, adds the preference section and disposes the tool cleanly', { timeout: 10000 }, async () => {
   const root = makeTempDir()
@@ -204,8 +305,9 @@ test('unavailable tool advertises the same parameters as the ready tool', { time
     writeFileSync(executable, 'MZ')
     applyNiu(ready.ctx, { runtimePath: executable })
     applyNiu(unavailable.ctx, { runtimePath: join(root, 'missing-dir', 'niu.exe') })
-    const readyTool = await waitForTool(ready, 'niu')
-    const missingTool = await waitForTool(unavailable, 'niu')
+    const wantEscalation = (definition: ToolDefinition): boolean => toolParameters(definition).sandbox_permissions !== undefined
+    const readyTool = await waitForTool(ready, 'niu', wantEscalation)
+    const missingTool = await waitForTool(unavailable, 'niu', wantEscalation)
 
     assert.deepEqual(missingTool.parameters, readyTool.parameters)
     const properties = (missingTool.parameters as { properties?: Record<string, unknown> }).properties
@@ -257,6 +359,191 @@ test('applyNiu registers a failing stub for an invalid runtimePath and never sil
     )
     fake.dispose()
     assert.equal(fake.tools.size, 0)
+  } finally {
+    fake.dispose()
+    removeTempDir(root)
+  }
+})
+
+test('registers a baseline definition during LOADING and upgrades it after ACTIVE', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const fake = makeFakeContext(root, { jobs: {}, sandbox: {}, sandboxPolicy: {} }, 1)
+  const loaded = deferred<SandboxHelpers>()
+  try {
+    const executable = join(root, 'niu.exe')
+    writeFileSync(executable, 'MZ')
+    applyNiu(fake.ctx, { runtimePath: executable }, { loadHelpers: () => loaded.promise })
+
+    const baseline = fake.tools.get('niu')
+    assert.ok(baseline)
+    assert.ok(toolParameters(baseline).run_in_background !== undefined)
+    assert.equal(toolParameters(baseline).sandbox_permissions, undefined)
+
+    loaded.resolve(sandboxHelpers)
+    await flush()
+    assert.equal(fake.tools.get('niu'), baseline, 'the tool must not upgrade before the fiber is ACTIVE')
+
+    fake.setState(2)
+    await flush()
+    const upgraded = fake.tools.get('niu')
+    assert.ok(upgraded)
+    assert.notEqual(upgraded, baseline)
+    assert.ok(toolParameters(upgraded).sandbox_permissions !== undefined)
+  } finally {
+    fake.dispose()
+    removeTempDir(root)
+  }
+})
+
+test('refresh cancels a stale sandbox-helper load', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const fake = makeFakeContext(root, { jobs: {}, sandbox: {}, sandboxPolicy: {} })
+  const first = deferred<SandboxHelpers>()
+  const second = deferred<SandboxHelpers>()
+  let calls = 0
+  const load = (): Promise<SandboxHelpers> => {
+    calls += 1
+    if (calls === 1) return first.promise
+    if (calls === 2) return second.promise
+    throw new Error(`unexpected helper load ${calls}`)
+  }
+  try {
+    const executable = join(root, 'niu.exe')
+    writeFileSync(executable, 'MZ')
+    applyNiu(fake.ctx, { runtimePath: executable }, { loadHelpers: load })
+    const baseline = fake.tools.get('niu')
+    assert.ok(baseline)
+    assert.equal(calls, 1)
+
+    fake.setServices({ jobs: undefined })
+    first.resolve(sandboxHelpers)
+    await flush()
+    assert.equal(calls, 2)
+    assert.equal(fake.tools.get('niu'), baseline, 'the stale helper load must not install a definition')
+
+    second.resolve(sandboxHelpers)
+    await flush()
+    const upgraded = fake.tools.get('niu')
+    assert.ok(upgraded)
+    assert.notEqual(upgraded, baseline)
+    assert.ok(toolParameters(upgraded).sandbox_permissions !== undefined)
+    assert.equal(toolParameters(upgraded).run_in_background, undefined)
+  } finally {
+    fake.dispose()
+    removeTempDir(root)
+  }
+})
+
+test('tools.register failure restores the previous definition', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const fake = makeFakeContext(root, { jobs: {}, sandbox: {}, sandboxPolicy: {} })
+  const loaded = deferred<SandboxHelpers>()
+  try {
+    const executable = join(root, 'niu.exe')
+    writeFileSync(executable, 'MZ')
+    applyNiu(fake.ctx, { runtimePath: executable }, { loadHelpers: () => loaded.promise })
+    const baseline = fake.tools.get('niu')
+    assert.ok(baseline)
+
+    fake.failNextRegisters(1)
+    loaded.resolve(sandboxHelpers)
+    await flush()
+    assert.equal(fake.tools.get('niu'), baseline)
+    assert.ok(
+      fake.logs.some((line) => line.includes('tool registration failed: Error: register boom')),
+      fake.logs.join('\n')
+    )
+
+    fake.setServices({ jobs: undefined })
+    await flush()
+    const recovered = fake.tools.get('niu')
+    assert.ok(recovered)
+    assert.notEqual(recovered, baseline)
+    assert.equal(toolParameters(recovered).run_in_background, undefined)
+  } finally {
+    fake.dispose()
+    removeTempDir(root)
+  }
+})
+
+test('dispose prevents a pending refresh from registering a tool', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const fake = makeFakeContext(root, { jobs: {}, sandbox: {}, sandboxPolicy: {} })
+  const loaded = deferred<SandboxHelpers>()
+  try {
+    const executable = join(root, 'niu.exe')
+    writeFileSync(executable, 'MZ')
+    applyNiu(fake.ctx, { runtimePath: executable }, { loadHelpers: () => loaded.promise })
+    assert.ok(fake.tools.get('niu') !== undefined)
+    fake.dispose()
+    assert.equal(fake.tools.size, 0)
+
+    loaded.resolve(sandboxHelpers)
+    await flush()
+    assert.equal(fake.tools.size, 0)
+  } finally {
+    fake.dispose()
+    removeTempDir(root)
+  }
+})
+
+test('sandbox helper load failure falls back to a tool without escalation', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const fake = makeFakeContext(root, { jobs: {}, sandbox: {}, sandboxPolicy: {} })
+  const loaded = deferred<SandboxHelpers>()
+  try {
+    const executable = join(root, 'niu.exe')
+    writeFileSync(executable, 'MZ')
+    applyNiu(fake.ctx, { runtimePath: executable }, { loadHelpers: () => loaded.promise })
+    loaded.reject(new Error('helpers unavailable'))
+    await flush()
+
+    const definition = fake.tools.get('niu')
+    assert.ok(definition)
+    assert.equal(toolParameters(definition).sandbox_permissions, undefined)
+    assert.ok(toolParameters(definition).run_in_background !== undefined)
+    assert.ok(
+      fake.logs.some((line) => line.includes('sandbox support disabled') && line.includes('helpers unavailable')),
+      fake.logs.join('\n')
+    )
+  } finally {
+    fake.dispose()
+    removeTempDir(root)
+  }
+})
+
+test('jobs and sandbox capability changes re-register the tool', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const fake = makeFakeContext(root, { jobs: {}, sandbox: {}, sandboxPolicy: {} })
+  try {
+    const executable = join(root, 'niu.exe')
+    writeFileSync(executable, 'MZ')
+    applyNiu(fake.ctx, { runtimePath: executable }, { loadHelpers: () => Promise.resolve(sandboxHelpers) })
+    const initial = await waitForTool(fake, 'niu', (definition) => toolParameters(definition).sandbox_permissions !== undefined)
+    assert.ok(toolParameters(initial).run_in_background !== undefined)
+
+    fake.setServices({ jobs: undefined })
+    await flush()
+    const withoutJobs = fake.tools.get('niu')
+    assert.ok(withoutJobs)
+    assert.notEqual(withoutJobs, initial)
+    assert.equal(toolParameters(withoutJobs).run_in_background, undefined)
+    assert.ok(toolParameters(withoutJobs).sandbox_permissions !== undefined)
+
+    fake.setServices({ sandbox: undefined, sandboxPolicy: undefined })
+    await flush()
+    const withoutSandbox = fake.tools.get('niu')
+    assert.ok(withoutSandbox)
+    assert.notEqual(withoutSandbox, withoutJobs)
+    assert.equal(toolParameters(withoutSandbox).sandbox_permissions, undefined)
+
+    fake.setServices({ jobs: {}, sandbox: {}, sandboxPolicy: {} })
+    const restored = await waitForTool(
+      fake,
+      'niu',
+      (definition) => toolParameters(definition).sandbox_permissions !== undefined && toolParameters(definition).run_in_background !== undefined
+    )
+    assert.notEqual(restored, withoutSandbox)
   } finally {
     fake.dispose()
     removeTempDir(root)

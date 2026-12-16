@@ -1,18 +1,23 @@
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context, Fiber } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { DEFAULT_CONFIG, validateConfig, type NiuConfig } from '../config.js'
 import type { ExecuteNiuContext } from '../tool/execute.js'
 import { buildNiuTool, buildUnavailableTool } from '../tool/define.js'
 import { PROMPT_SECTION, SECTION_RETIREMENT, UNAVAILABLE_SECTION, type RuntimeFailure } from '../prompt.js'
-import { missingSandboxHelpers, sandboxHelpers, sandboxSupport, type SandboxSupport } from '../sandbox/policy.js'
+import { missingSandboxHelpers, sandboxHelpers, sandboxSupport, type SandboxHelpers, type SandboxSupport } from '../sandbox/policy.js'
 import { locateRuntime, type NiuRuntime } from '../runtime/locate.js'
 import { materializeBundledRuntime } from '../runtime/bundled.js'
 import type { WorkingDirectoryService } from '../process/workdir.js'
 
-const FIBER_STATE_LOADING = 1
-const FIBER_STATE_ACTIVE = 2
+export interface NiuPluginOptions {
+  readonly loadHelpers?: () => Promise<SandboxHelpers>
+}
 
-export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}): void {
+// Cordis 4.2 declares FiberState as an ambient const enum without a runtime
+// export. Mirror the values with the Fiber state type so enum drift is a type error.
+const FIBER_STATE_ACTIVE: Fiber['state'] = 2
+
+export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}, options: NiuPluginOptions = {}): void {
   if (process.platform !== 'win32') return
   const config: NiuConfig = { ...DEFAULT_CONFIG, ...rawConfig }
   validateConfig(config)
@@ -70,15 +75,15 @@ export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}): void
     workingDirectory,
   }
 
-  let disposeTool = (): void => {}
-  let lastDefinition: ToolDefinition | undefined
-  let epoch = 0
-  const active = (): boolean => ctx.fiber.state === FIBER_STATE_ACTIVE
-  const registrationWindow = (): boolean => {
-    const state = ctx.fiber.state
-    return state === FIBER_STATE_LOADING || state === FIBER_STATE_ACTIVE
+  const buildDefinition = (support: SandboxSupport | undefined): ToolDefinition => {
+    const jobs = ctx.get('jobs')
+    return runtime === undefined
+      ? buildUnavailableTool({ failure: failure ?? { detail: 'unknown error' }, config, jobs, support })
+      : buildNiuTool({ ctx: execCtx, config, runtime, jobs, support })
   }
 
+  let disposeTool = (): void => {}
+  let lastDefinition: ToolDefinition | undefined
   const install = (build: () => ToolDefinition): void => {
     let definition: ToolDefinition
     try {
@@ -87,26 +92,34 @@ export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}): void
       warn(`niu: tool definition failed: ${String(error)}`)
       return
     }
+    const previous = lastDefinition
     try {
       disposeTool()
+      disposeTool = () => {}
+      lastDefinition = undefined
       disposeTool = ctx.tools.register(definition)
       lastDefinition = definition
     } catch (error) {
       warn(`niu: tool registration failed: ${String(error)}`)
-      if (lastDefinition === undefined) return
+      if (previous === undefined) return
       try {
-        disposeTool = ctx.tools.register(lastDefinition)
+        disposeTool = ctx.tools.register(previous)
+        lastDefinition = previous
       } catch (restoreError) {
         warn(`niu: restoring the previous tool failed: ${String(restoreError)}`)
       }
     }
   }
 
+  const loadHelpers = options.loadHelpers ?? sandboxHelpers
   const loadSupport = async (): Promise<SandboxSupport | undefined> => {
-    const h = await sandboxHelpers().catch((error: unknown) => {
+    let h: SandboxHelpers | undefined
+    try {
+      h = await loadHelpers()
+    } catch (error) {
       warn(`niu: @deepseek-ai/dsh-sandbox is not loadable; sandbox support disabled: ${String(error)}`)
       return undefined
-    })
+    }
     if (h === undefined) return undefined
     const missing = missingSandboxHelpers(h)
     if (missing.length > 0) {
@@ -116,50 +129,72 @@ export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}): void
     return sandboxSupport(ctx, h)
   }
 
-  const refresh = (): void => {
-    const mine = ++epoch
-    if (runtime === undefined) {
-      if (!registrationWindow()) return
-      const unavailable = failure ?? { detail: 'unknown error' }
-      const finishUnavailable = (support: SandboxSupport | undefined): void => {
-        if (mine !== epoch || !registrationWindow()) return
-        install(() => buildUnavailableTool({ failure: unavailable, config, jobs: ctx.get('jobs'), support }))
-      }
-      void loadSupport().then(finishUnavailable, (error: unknown) => {
-        warn(`niu: sandbox support unavailable: ${String(error)}`)
-        finishUnavailable(undefined)
-      })
-      return
-    }
-    void loadSupport().then(
-      (support) => {
-        if (mine !== epoch || !active() || runtime === undefined) return
-        install(() =>
-          buildNiuTool({
-            ctx: execCtx,
-            config,
-            runtime,
-            jobs: ctx.get('jobs'),
-            support,
-          })
-        )
-      },
-      (error: unknown) => warn(`niu: sandbox support unavailable: ${String(error)}`)
-    )
-  }
+  let disposed = false
+  let active = ctx.fiber.state === FIBER_STATE_ACTIVE
+  let revision = 0
+  let refreshing = false
+  let queued = false
 
   ctx.effect(
     () => () => {
+      disposed = true
+      revision += 1
       disposeTool()
+      disposeTool = () => {}
+      lastDefinition = undefined
     },
     'niu: tool registration'
   )
+
+  const refresh = (): void => {
+    if (disposed) return
+    revision += 1
+    if (refreshing) {
+      queued = true
+      return
+    }
+    refreshing = true
+    void (async () => {
+      try {
+        do {
+          queued = false
+          const mine = revision
+          const support = await loadSupport()
+          if (disposed) return
+          if (mine !== revision) {
+            if (active) queued = true
+            continue
+          }
+          if (!active) continue
+          install(() => buildDefinition(support))
+        } while (queued && !disposed)
+      } finally {
+        refreshing = false
+      }
+    })()
+  }
+
+  ctx.on('internal/status', (fiber) => {
+    if (fiber !== ctx.fiber) return
+    const nextActive = fiber.state === FIBER_STATE_ACTIVE
+    if (nextActive === active) return
+    active = nextActive
+    if (active) {
+      refresh()
+    } else {
+      revision += 1
+      queued = false
+    }
+  })
+
+  // Register a usable definition synchronously while the fiber is still LOADING.
+  install(() => buildDefinition(undefined))
 
   ctx.inject(['jobs'], (jobCtx) => {
     refresh()
     jobCtx.effect(
       () => () => {
-        if (active()) refresh()
+        refresh()
       },
       'niu: job-backed registration'
     )
@@ -168,7 +203,7 @@ export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}): void
     refresh()
     sandboxCtx.effect(
       () => () => {
-        if (active()) refresh()
+        refresh()
       },
       'niu: sandbox-aware registration'
     )
