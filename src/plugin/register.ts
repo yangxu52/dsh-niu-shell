@@ -1,6 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { DEFAULT_CONFIG, type NiuConfig } from '../config.js'
+import { DEFAULT_CONFIG, validateConfig, type NiuConfig } from '../config.js'
 import type { ExecuteNiuContext } from '../tool/execute.js'
 import { buildNiuTool, buildUnavailableTool } from '../tool/define.js'
 import { PROMPT_SECTION, SECTION_RETIREMENT, UNAVAILABLE_SECTION, type RuntimeFailure } from '../prompt.js'
@@ -15,6 +15,7 @@ const FIBER_STATE_ACTIVE = 2
 export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}): void {
   if (process.platform !== 'win32') return
   const config: NiuConfig = { ...DEFAULT_CONFIG, ...rawConfig }
+  validateConfig(config)
   const logger = ctx.logger
   const warn = (message: string): void => {
     logger?.warn?.(message)

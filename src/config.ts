@@ -32,14 +32,36 @@ export function canPromoteOnTimeout(config: Pick<NiuConfig, 'enableRunInBackgrou
   return canRunInBackground(config, jobsAvailable) && config.promoteOnTimeout
 }
 
-export const Config = z.object({
+export const MAX_TIMER_MS = 2_147_483_647
+
+export function validateConfig(config: NiuConfig): void {
+  for (const key of ['defaultTimeoutMs', 'maxTimeoutMs', 'terminateGraceMs'] as const) {
+    const value = config[key]
+    if (!Number.isInteger(value) || value < 0 || value > MAX_TIMER_MS) {
+      throw new Error(`${key} (${value}) must be an integer between 0 and ${MAX_TIMER_MS}`)
+    }
+  }
+  if (config.defaultTimeoutMs < 1 || config.maxTimeoutMs < 1) {
+    throw new Error('defaultTimeoutMs and maxTimeoutMs must be positive integers')
+  }
+  if (config.defaultTimeoutMs > config.maxTimeoutMs) {
+    throw new Error(`defaultTimeoutMs (${config.defaultTimeoutMs}) must not exceed maxTimeoutMs (${config.maxTimeoutMs})`)
+  }
+  if (config.outputSpillBytes < config.outputTailBytes) {
+    throw new Error(`outputSpillBytes (${config.outputSpillBytes}) must be at least outputTailBytes (${config.outputTailBytes})`)
+  }
+}
+
+const BaseConfig = z.object({
   runtimePath: z.string().default(''),
-  defaultTimeoutMs: z.natural().min(1).default(120000),
-  maxTimeoutMs: z.natural().min(1).default(600000),
+  defaultTimeoutMs: z.natural().min(1).max(MAX_TIMER_MS).default(120000),
+  maxTimeoutMs: z.natural().min(1).max(MAX_TIMER_MS).default(600000),
   outputTailBytes: z.natural().min(1).default(64000),
   outputSpillBytes: z.natural().min(1).default(67108864),
-  terminateGraceMs: z.natural().default(3000),
+  terminateGraceMs: z.natural().max(MAX_TIMER_MS).default(3000),
   enableRunInBackground: z.boolean().default(true),
   promoteOnTimeout: z.boolean().default(true),
   promptGuidance: z.boolean().default(true),
 })
+
+export const Config = BaseConfig
