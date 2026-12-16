@@ -2,9 +2,9 @@ import type { JobRegistry } from '@deepseek-ai/dsh-jobs'
 import { ToolArgsError, ToolContextUnavailableError, type ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { canPromoteOnTimeout, type NiuConfig } from '../config.js'
 import { startNiuJob, waitNiuJob } from '../jobs/background.js'
-import { assertCommandLineFits } from '../process/command-line.js'
+import { commandLineProblem } from '../process/command-line.js'
 import { buildEnv } from '../process/environment.js'
-import { launchProcess, type LaunchSpec } from '../process/launch.js'
+import { launchProcess, type LaunchSpec, type ProcessHandle } from '../process/launch.js'
 import { resolveWorkdir, workdirProblem, type WorkingDirectoryService } from '../process/workdir.js'
 import type { NiuRuntime } from '../runtime/locate.js'
 import { approveRequestedMode } from '../sandbox/approval.js'
@@ -88,7 +88,8 @@ export async function executeNiu(options: ExecuteNiuOptions, rawArgs: unknown, e
     if (program === undefined) throw new Error('niu: the sandbox returned an empty argv')
     command = { program, args: rest }
   }
-  assertCommandLineFits(command)
+  const lineProblem = commandLineProblem(command)
+  if (lineProblem !== undefined) throw new ToolArgsError([lineProblem])
 
   const timeoutMs = Math.min(args.timeoutMs ?? config.defaultTimeoutMs, config.maxTimeoutMs)
   const sandbox = { wrap, policy, support }
@@ -121,11 +122,16 @@ export async function executeNiu(options: ExecuteNiuOptions, rawArgs: unknown, e
       ctx.logger?.warn?.(`niu: job registration refused, running in the foreground with the timeout kill instead: ${String(error)}`)
     }
     if (attached !== undefined) {
-      return waitNiuJob(jobs, attached, exec, workdir, timeoutMs, sandbox, (error) => describeStartupError(error, runtime.executable))
+      return waitNiuJob(jobs, attached, exec, workdir, timeoutMs, sandbox, (error) => describeStartupError(error, runtime.executable), config.terminateGraceMs)
     }
   }
 
-  const proc = launchProcess({ ...baseSpec, timeoutMs, signal: exec.signal })
+  let proc: ProcessHandle
+  try {
+    proc = launchProcess({ ...baseSpec, timeoutMs, signal: exec.signal })
+  } catch (error) {
+    throw sandboxStartupFailure(error, sandbox, workdir) ?? describeStartupError(error, runtime.executable)
+  }
   let result
   try {
     result = await proc.result()

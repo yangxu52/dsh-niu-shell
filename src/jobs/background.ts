@@ -7,11 +7,15 @@ import type { ForegroundResult, PromotedResult } from '../tool/types.js'
 import { foregroundFacts, jobDetailNote, sandboxStartupFailure, spawnFailureNote } from '../sandbox/outcome.js'
 import type { SandboxContext } from '../sandbox/policy.js'
 import { launchProcess, type LaunchSpec, type ProcessHandle } from '../process/launch.js'
+import { DEFAULT_TERMINATE_GRACE_MS } from '../process/terminate-tree.js'
 import './kind.js'
+
+const STOP_WAIT_HEADROOM_MS = 1000
 
 export interface NiuJobAttachment {
   readonly id: JobId
   process(): ProcessHandle | undefined
+  startError(): unknown
   stopped(): string | undefined
 }
 
@@ -30,6 +34,7 @@ export function startNiuJob(
 ): NiuJobAttachment {
   const launch = options.launch ?? launchProcess
   let proc: ProcessHandle | undefined
+  let launchError: unknown
   let stopped: string | undefined
   const idleRead = (from: number): { text: string; nextOffset: number; lossy: boolean } => ({
     text: '',
@@ -64,6 +69,7 @@ export function startNiuJob(
       try {
         proc = launch(spec)
       } catch (error) {
+        launchError = error
         return {
           cancel: () => {},
           done: Promise.resolve({
@@ -105,7 +111,7 @@ export function startNiuJob(
       }
     },
   })
-  return { id, process: () => proc, stopped: () => stopped }
+  return { id, process: () => proc, startError: () => launchError, stopped: () => stopped }
 }
 
 export async function waitNiuJob(
@@ -115,12 +121,13 @@ export async function waitNiuJob(
   workdir: string,
   timeoutMs: number,
   sandbox: SandboxContext,
-  startupFailure: (error: unknown) => Error
+  startupFailure: (error: unknown) => Error,
+  terminateGraceMs: number = DEFAULT_TERMINATE_GRACE_MS
 ): Promise<ForegroundResult | PromotedResult> {
   const owner = exec.agent?.id
   const stop = async (reason: string): Promise<JobView> => {
     registry.kill(attached.id, owner, reason)
-    const settled = await registry.wait(attached.id, timeoutMs, owner)
+    const settled = await registry.wait(attached.id, Math.max(0, terminateGraceMs) + STOP_WAIT_HEADROOM_MS, owner)
     if (settled.status !== 'running' && settled.status !== 'stopping') registry.remove(attached.id, owner)
     return settled
   }
@@ -128,8 +135,13 @@ export async function waitNiuJob(
   let view: JobView
   try {
     view = await registry.wait(attached.id, timeoutMs, owner, exec.signal)
-  } catch {
-    await stop('tool call aborted')
+  } catch (error) {
+    if (!exec.signal.aborted) throw error
+    try {
+      await stop('tool call aborted')
+    } catch {
+      // Cleanup failures must not mask the caller's cancellation.
+    }
     throw toolAborted()
   }
 
@@ -146,7 +158,10 @@ export async function waitNiuJob(
 
   registry.remove(attached.id, owner)
   const proc = attached.process()
-  if (proc === undefined) throw new Error(view.detail ?? 'niu job failed before the process started')
+  if (proc === undefined) {
+    const cause = attached.startError() ?? new Error(view.detail ?? 'niu job failed before the process started')
+    throw sandboxStartupFailure(cause, sandbox, workdir) ?? startupFailure(cause)
+  }
   let result
   try {
     result = await proc.result()

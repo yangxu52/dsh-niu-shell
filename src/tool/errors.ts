@@ -1,4 +1,5 @@
 import { HarnessError } from '@deepseek-ai/dsh-llm'
+import { subprocessSpawnFailure } from '@deepseek-ai/dsh-subprocess'
 import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { TOO_LONG_GUIDANCE } from '../process/command-line.js'
 
@@ -30,10 +31,13 @@ export function describeStartupError(error: unknown, executable: string): Error 
   } else if (code !== undefined && NOT_STARTED_CODES.has(code) && (syscall === undefined || syscall === 'spawn' || String(syscall).startsWith('spawn '))) {
     guidance = guidanceFor(executable, code === 'EACCES' || code === 'EPERM')
   }
-  if (guidance === undefined) return source
-  const replacement = new Error(guidance, { cause: source }) as NodeJS.ErrnoException
-  if (code !== undefined) replacement.code = code
-  return replacement
+  if (guidance !== undefined) {
+    const replacement = new Error(guidance, { cause: source }) as NodeJS.ErrnoException
+    replacement.code = code
+    return replacement
+  }
+  const classified = subprocessSpawnFailure(source, executable)
+  return classified instanceof Error ? classified : source
 }
 
 export function toolAborted(): HarnessError {

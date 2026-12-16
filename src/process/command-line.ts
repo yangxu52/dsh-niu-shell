@@ -11,14 +11,48 @@ export interface CommandSpec {
   readonly args: readonly string[]
 }
 
+const QUOTING_TRIGGER = /[ \t\n\v"]/
+
+/**
+ * Length of one argument after MSVC/libuv quoting: empty arguments become `""`,
+ * arguments without whitespace or quotes stay bare, and every other argument is
+ * wrapped in quotes with backslashes before a quote (or before the closing
+ * quote) doubled.
+ */
+export function quotedArgumentLength(arg: string): number {
+  if (arg.length === 0) return 2
+  if (!QUOTING_TRIGGER.test(arg)) return arg.length
+  let length = 1
+  let index = 0
+  while (index < arg.length) {
+    let backslashes = 0
+    while (index < arg.length && arg[index] === '\\') {
+      backslashes += 1
+      index += 1
+    }
+    if (index === arg.length) {
+      length += backslashes * 2
+      break
+    }
+    if (arg[index] === '"') {
+      length += backslashes * 2 + 2
+    } else {
+      length += backslashes + 1
+    }
+    index += 1
+  }
+  return length + 1
+}
+
 export function commandLengthProblem(command: string): string | undefined {
   return command.length > MAX_COMMAND_CHARS ? TOO_LONG_GUIDANCE : undefined
 }
 
 export function commandLineLength(argv: readonly string[]): number {
-  let length = 1
-  for (const arg of argv) length += arg.length + 3
-  return length
+  if (argv.length === 0) return 0
+  let length = 0
+  for (const arg of argv) length += quotedArgumentLength(arg)
+  return length + argv.length - 1
 }
 
 export function commandLineFits(spec: CommandSpec): boolean {
