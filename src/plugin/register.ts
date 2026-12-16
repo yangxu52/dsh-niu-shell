@@ -103,7 +103,6 @@ export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}): void
   }
 
   const loadSupport = async (): Promise<SandboxSupport | undefined> => {
-    if (runtime === undefined) return undefined
     const h = await sandboxHelpers().catch((error: unknown) => {
       warn(`niu: @deepseek-ai/dsh-sandbox is not loadable; sandbox support disabled: ${String(error)}`)
       return undefined
@@ -120,10 +119,16 @@ export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}): void
   const refresh = (): void => {
     const mine = ++epoch
     if (runtime === undefined) {
-      if (registrationWindow()) {
-        const unavailable = failure ?? { detail: 'unknown error' }
-        install(() => buildUnavailableTool(unavailable))
+      if (!registrationWindow()) return
+      const unavailable = failure ?? { detail: 'unknown error' }
+      const finishUnavailable = (support: SandboxSupport | undefined): void => {
+        if (mine !== epoch || !registrationWindow()) return
+        install(() => buildUnavailableTool({ failure: unavailable, config, jobs: ctx.get('jobs'), support }))
       }
+      void loadSupport().then(finishUnavailable, (error: unknown) => {
+        warn(`niu: sandbox support unavailable: ${String(error)}`)
+        finishUnavailable(undefined)
+      })
       return
     }
     void loadSupport().then(

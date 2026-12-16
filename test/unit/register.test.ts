@@ -16,7 +16,7 @@ interface FakeContext {
   dispose(): void
 }
 
-function makeFakeContext(root: string): FakeContext {
+function makeFakeContext(root: string, extraServices: Record<string, unknown> = {}): FakeContext {
   const logs: string[] = []
   const tools = new Map<string, ToolDefinition>()
   const sections: PromptSection[] = []
@@ -24,6 +24,7 @@ function makeFakeContext(root: string): FakeContext {
   const services = new Map<string, unknown>([
     ['workingDirectory', { ensure: async () => root }],
     ['shellEnv', { collect: () => ({}) }],
+    ...Object.entries(extraServices),
   ])
   const ctx = {
     logger: {
@@ -189,6 +190,44 @@ test('promptGuidance=false suppresses every prompt section', { timeout: 10000 },
       missing.dispose()
     }
   } finally {
+    removeTempDir(root)
+  }
+})
+
+test('unavailable tool advertises the same parameters as the ready tool', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const services = { jobs: {}, sandbox: {}, sandboxPolicy: {} }
+  const ready = makeFakeContext(root, services)
+  const unavailable = makeFakeContext(root, services)
+  try {
+    const executable = join(root, 'niu.exe')
+    writeFileSync(executable, 'MZ')
+    applyNiu(ready.ctx, { runtimePath: executable })
+    applyNiu(unavailable.ctx, { runtimePath: join(root, 'missing-dir', 'niu.exe') })
+    const readyTool = await waitForTool(ready, 'niu')
+    const missingTool = await waitForTool(unavailable, 'niu')
+
+    assert.deepEqual(missingTool.parameters, readyTool.parameters)
+    const properties = (missingTool.parameters as { properties?: Record<string, unknown> }).properties
+    assert.ok(properties?.run_in_background !== undefined)
+    assert.ok(properties?.sandbox_permissions !== undefined)
+
+    const args = { command: 'echo hi', description: 'Say hi' }
+    assert.deepEqual(missingTool.presentCall?.(args), readyTool.presentCall?.(args))
+    assert.equal(missingTool.presentCall?.(args)?.card, 'terminal')
+    const failed = missingTool.presentResult?.(args, {
+      content: [{ type: 'text', text: 'The niu runtime is unavailable, so the niu tool cannot run commands.' }],
+      isError: true,
+    })
+    assert.equal(failed?.card, 'generic')
+
+    ready.dispose()
+    unavailable.dispose()
+    assert.equal(ready.tools.size, 0)
+    assert.equal(unavailable.tools.size, 0)
+  } finally {
+    ready.dispose()
+    unavailable.dispose()
     removeTempDir(root)
   }
 })
