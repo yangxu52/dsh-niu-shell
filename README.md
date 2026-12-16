@@ -13,7 +13,7 @@
 - **进程级隔离**：每次调用启动独立 `niu.exe -c` 进程，命令作为单 argv 元素直接传入，不经过 `cmd /c`、PowerShell 外层拼接
 - **沙箱权限控制**：与内置 `pwsh` 一致的 Windows ACL 沙箱，支持 workspace-write / read-only / danger-full-access 多级权限
 - **后台任务体系**：支持前台同步执行、后台异步任务，前台超时可自动转后台继续运行
-- **输出落盘机制**：大输出自动写入 spill 临时文件，内存仅保留尾部片段，避免日志溢出
+- **输出落盘机制**：大输出自动写入 spill 临时文件（受 `outputSpillBytes` 上限约束），内存仅保留尾部片段，避免日志溢出
 - **完整生命周期管理**：支持进程树强制终止、超时控制、资源清理与运行时缓存复用
 
 ## 兼容性
@@ -70,8 +70,10 @@ niu: using bundled runtime at C:\Users\<user>\AppData\Local\dsh-niu-shell\runtim
 | `outputSpillBytes`      | `67108864` | 每个输出流 spill 临时文件的大小上限（64 MiB）                                                               |
 | `terminateGraceMs`      | `3000`     | 终止进程树后的宽限期与管道排空时间                                                                          |
 | `enableRunInBackground` | `true`     | 当环境存在 jobs 服务时，启用 `run_in_background` 参数                                                       |
-| `promoteOnTimeout`      | `true`     | 前台超时且 jobs 可用时自动转入后台继续运行；设为 `false` 时直接终止进程树                                   |
-| `promptGuidance`        | `true`     | 向 Agent 注入优先使用 `niu` 执行 Bash 类任务的提示段                                                        |
+| `promoteOnTimeout`      | `true`     | `enableRunInBackground` 为真且 jobs 可用时，前台超时自动转入后台继续运行；设为 `false` 时直接终止进程树     |
+| `promptGuidance`        | `true`     | 向 Agent 注入默认使用 `niu` 执行 Bash 类任务的提示段；设为 `false` 时完全不注入（包括运行时不可用提示段）   |
+
+配置由 `src/config-defaults.ts` 的字段表统一派生：计时类字段（`defaultTimeoutMs`、`maxTimeoutMs`、`terminateGraceMs`）必须是 `0..2147483647` 的整数（前两者至少为 1）；字节类字段（`outputTailBytes`、`outputSpillBytes`）必须是正整数且不超过 `Number.MAX_SAFE_INTEGER`。另要求 `defaultTimeoutMs <= maxTimeoutMs` 且 `outputSpillBytes >= outputTailBytes`，否则插件激活时报错。
 
 ## 🛠️ 工具行为详解
 
@@ -97,16 +99,18 @@ niu: using bundled runtime at C:\Users\<user>\AppData\Local\dsh-niu-shell\runtim
 
 #### 输出流格式
 
-`stdout` 与 `stderr` 均为 `{ text, truncated, spillPath? }` 结构，统一以 UTF-8 解码，与 Windows 控制台代码页无关：
+`stdout` 与 `stderr` 均为 `{ text, truncated, spillPath?, spillTruncated?, spillBytes? }` 结构，统一以 UTF-8 解码，与 Windows 控制台代码页无关：
 
 - `truncated: true` 表示内存保留的尾部内容已被截断
-- `spillPath` 指向该输出流的 spill 临时文件：从流开头写入，最多 `outputSpillBytes` 字节，超出部分不写入
+- `spillPath` 指向该输出流的 spill 临时文件：从流开头写入；`spillBytes` 是实际写入的字节数
+- `spillTruncated: true` 表示输出超过 `outputSpillBytes`，文件只保存了开头的前缀，不是完整输出
+- 完整 spill 标记为 `[output truncated; full output: <path>]`；受 spill 上限截断时标记为 `[output truncated; saved first N bytes to: <path>]`（无法得知字节数时为 `saved a partial prefix to:`）；未生成 spill 文件时标记为 `[output truncated; full output: (unavailable)]`
 
 模型可见标记与内置 `pwsh` 工具保持一致：
 
 - `[exit code: N]` —— 仅非零退出时显示
 - `[stderr]` —— 标准错误输出段
-- `[output truncated; full output: <path>]` —— 输出截断提示
+- `[output truncated; full output: <path>]` / `[output truncated; saved first N bytes to: <path>]` —— 截断提示（完整 spill / 达到上限的前缀）
 - `[timed out after Nms]` —— 前台超时标记
 - `[stopped: <reason>]` —— 手动停止标记
 - `[killed by signal: <signal>]` —— 信号终止标记
@@ -115,19 +119,22 @@ niu: using bundled runtime at C:\Users\<user>\AppData\Local\dsh-niu-shell\runtim
 
 > 非零退出码属于正常执行结果，不视为工具错误。
 
+后台 `job_output` 读取同样受内存尾部保留窗口限制：读取位置早于窗口时提示 `[some output was dropped from memory; full output: <path>]`。若 spill 因 `outputSpillBytes` 上限而截断，读取结果只报告 `spillTruncated: true` 而不报告 `spillPath`；超时转后台的结果还会根据运行期间已观测到的 stderr 附加沙箱拒绝标记与升级提示。
+
 ### 前台与后台行为
 
-- 存在 jobs 服务时：
+- 存在 jobs 服务且 `enableRunInBackground` 为真时：
   - `run_in_background: true` 立即返回 job ID，无超时限制
   - `promoteOnTimeout: true`（默认）时，前台命令从启动起即纳入 job 管理，超时后继续运行，可通过 `job_output` 读取、`job_kill` 终止
-- 不存在 jobs 服务时：
+- 不存在 jobs 服务，或 `enableRunInBackground: false` 时：
   - 超时直接终止整个进程树
   - 不提供 `run_in_background` 参数
+  - 即使 `promoteOnTimeout` 为真，也不会超时转后台
 
 ### 终止与取消
 
-取消（abort）与超时终止通过 `taskkill /F /T /PID` 终止整个进程树；`taskkill` 不可用时回退到 `child.kill()`。
-`terminateGraceMs`（默认 3000ms）到期后强制结算资源，终止后清理 jobs 记录；被取消的调用抛出 `AbortError`，不返回成功结果。
+取消（abort）与超时终止在 Windows 上通过绝对路径 `%SystemRoot%\System32\taskkill.exe /F /T /PID <pid>` 终止整个进程树（仅当系统根已知且该文件存在时使用；命令启动失败、退出码非 0 或文件缺失时回退到 `child.kill()`）。
+`terminateGraceMs`（默认 3000ms）到期后再次尝试 `child.kill('SIGKILL')` 并销毁 stdio 管道，然后强制结算资源；取消后的等待上限为 `terminateGraceMs + 1000` 毫秒。终止后清理 jobs 记录；被取消的调用抛出带 `ABORTED` 错误码的 `AbortError`，不返回成功结果。
 
 ## 📦 运行时机制
 
@@ -150,8 +157,9 @@ npm 安装无法保留硬链接，因此包内以 manifest + blob 形式存储�
 物化目录包含 `niu.exe`、`winuxcmd`、`niugit`、许可证等完整发行树。
 
 - 首次激活执行一次校验与物化；同一卷使用硬链接，跨卷或不支持硬链接时复制（约 68 MB）
-- 解析过程不检查 PATH、环境变量、系统已安装的 Git Bash / WSL
-- 运行时不可用时，插件注册错误占位工具，提示段改为建议使用 `pwsh`
+- 解析过程不检查 PATH、环境变量、系统已安装的 Git Bash / WSL；这是有意的确定性设计：避免宿主环境漂移，只用显式配置或随包内置运行时
+- 运行时不可用时，插件注册错误占位工具（参数 schema、`presentCall` 与 `presentResult` 与正常工具一致）；若启用 `promptGuidance`，提示段改为建议使用 `pwsh`
+- 种子工具注册在 Cordis LOADING 阶段同步建立基线，进入 ACTIVE 后加载 sandbox helper 完成升级；`jobs`、`sandbox`、`sandboxPolicy` 服务装卸会触发重新注册，注册失败恢复上一份工具定义
 
 ## 🔒 沙箱与权限审批
 
@@ -160,13 +168,13 @@ npm 安装无法保留硬链接，因此包内以 manifest + blob 形式存储�
   - `workspace-write`：允许写入工作区与私有临时目录，禁止工作区外写入；拒绝时返回 `denied` 事实与 `[sandbox: file access denied under workspace-write mode]` 标记
   - `read-only`：禁止写入工作区
   - Windows 平台沙箱执行强度为 `partial`：仅限制写入，不限制读取与网络访问
-  - `danger-full-access`：不包装命令，不限制写盘；该模式下的行为不代表受限沙箱表现
+  - `danger-full-access`：不包装命令，不限制写盘；结果中的 `sandbox` 事实是 `{ mode: 'danger-full-access', denied: false }`，**没有 `enforcement` 字段**（不声称强制强度），与 DSH 安装版 `@deepseek-ai/dsh-bash-sandbox` 文档/实现一致
 - **Fail-Closed 原则**：组合中存在 sandbox 服务但无法解析策略，或受限策略缺少 sandbox 服务/helper 时，直接抛出错误，不执行未受限命令
 - 权限升级请求：
   - 请求与当前模式相同的权限，不触发审批
   - 请求更宽权限模式必须提供 `justification`，并经 `ctx.approval` 审批；审批被拒绝则不执行命令
 - 审批辅助逻辑与标记文案由宿主 `@deepseek-ai/dsh-sandbox` 提供，插件不自定义策略
-- 结果中 `sandbox` 字段结构：`{ mode, denied, enforcement?, runnerFailed? }`
+- 结果中 `sandbox` 字段结构：`{ mode, denied, enforcement?, runnerFailed? }`；`enforcement`（Windows 受限模式为 `partial`）只在受限命令被沙箱包装时出现，`runnerFailed: true` 只在 runner 失败时出现
 
 ## ⚠️ 已知限制
 
@@ -174,9 +182,9 @@ npm 安装无法保留硬链接，因此包内以 manifest + blob 形式存储�
 - 不支持交互式 PTY、全屏 TUI、`ssh -t` 等交互场景
 - `niu -c` 模式不加载 rc 文件与插件；需要初始化环境时，需在命令中显式 `source` 或设置 `NIU_ENV`
 - `command` 长度上限约 32000 字符，沙箱包装后可用长度更短；长脚本建议先写入文件再执行
-- 内存仅保留每个输出流的尾部内容；超出 `outputSpillBytes` 的部分不会写入 spill 文件
-- spill 文件位于系统临时目录，前缀为 `dsh-niu-shell-`，区分 stdout 与 stderr；调用结束后保留，需手动清理
-- 进程终止依赖系统 `taskkill`；若其不可用或被策略禁止，回退的 `child.kill()` 可能无法终止全部孙进程
+- 内存仅保留每个输出流的尾部内容；超出 `outputSpillBytes` 的部分不会写入 spill 文件，此时 spill 只有前缀且结果报告 `spillTruncated: true`
+- spill 文件位于系统临时目录，前缀为 `dsh-niu-shell-`，区分 stdout 与 stderr；调用结束后保留，需手动清理；spill 写入失败时插件会关闭并删除残留临时文件
+- 进程终止依赖系统 `%SystemRoot%\System32\taskkill.exe`；若其缺失、被策略禁止或失败，回退的 `child.kill()` 可能无法终止全部孙进程
 - niu 路径语义与原生 Windows 程序存在差异：bash 内 `pwd` 返回 `/c/...` 格式，原生子进程收到 `C:\...` 格式；跨工具传递 `/tmp/...` 路径时需先通过 `cygpath -w` 转换，或使用 `$TEMP` 变量
 - 运行时缓存不随插件卸载自动删除（硬链接可能与包内 payload 共用数据块），需手动清理
 
@@ -258,7 +266,7 @@ A：插件内置输出落盘机制：
 
 - 内存默认仅保留每个流最后 64KB 内容（可通过 `outputTailBytes` 调整）
 - 输出超过内存尾部阈值时，spill 临时文件会从流开头保存内容（默认上限 64MB，可通过 `outputSpillBytes` 调整；超出部分不写入）
-- 输出截断时会返回 `[output truncated; full output: <path>]` 提示，可通过该路径查看已写入的 spill 文件
+- 完整 spill 返回 `[output truncated; full output: <path>]`；达到 `outputSpillBytes` 上限时只保存前缀，返回 `[output truncated; saved first N bytes to: <path>]`，并在结构化结果中给出 `spillTruncated: true` 与 `spillBytes`
 - 超大型输出建议直接在命令中重定向到文件
 
 ### Q4：如何申请更宽的沙箱权限？
@@ -302,7 +310,7 @@ A：取决于 `promoteOnTimeout` 配置：
 
 - `true`（默认）：自动转入后台继续运行，返回 job ID，可后续通过 `job_output` 查看结果
 - `false`：立即终止整个进程树，返回带 `timedOut: true` 的前台结果，显示 `[timed out after Nms]` 标记（不是工具错误）
-- 仅当环境存在 jobs 服务时，才支持超时转后台功能
+- 仅当环境存在 jobs 服务且 `enableRunInBackground` 为真时才支持超时转后台；`enableRunInBackground: false` 时超时总是终止进程树
 
 ## 📄 许可证
 

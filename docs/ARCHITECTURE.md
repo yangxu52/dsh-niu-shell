@@ -13,15 +13,15 @@
 
 ### 2.1 分层
 
-| 层         | 模块                                                                       | 职责                                                                                   |
-| ---------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| 入口与注册 | `src/index.ts`、`src/plugin/register.ts`、`src/prompt.ts`、`src/config.ts` | Cordis 入口、配置 schema、工具与提示段注册、能力刷新、生命周期清理                     |
-| 共享契约   | `src/contracts.ts`、`src/sandbox/types.ts`                                 | 工具名、参数与结果 DTO、取消错误工厂；沙箱事实；不依赖工具、调度或进程实现             |
-| 工具层     | `src/tool/*`                                                               | 参数校验、工具定义与呈现、执行编排、结果渲染、输出 schema                              |
-| 调度与策略 | `src/jobs/*`、`src/sandbox/*`                                              | jobs 适配、超时转后台与后台输出渲染；沙箱策略解析、升级审批、退出分类                  |
-| 进程层     | `src/process/*`                                                            | 进程启动、超时与取消、进程树终止、流式输出捕获、环境构造、命令行长度校验、工作目录校验 |
-| 运行时层   | `src/runtime/*`                                                            | `runtimePath` / 内置运行时解析、payload 校验与物化缓存                                 |
-| 内置运行时 | `vendor/niu/1.5.7/`                                                        | niu 1.5.7 的 manifest 与按内容寻址的 blobs                                             |
+| 层         | 模块                                                                                                 | 职责                                                                                   |
+| ---------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 入口与注册 | `src/index.ts`、`src/plugin/register.ts`、`src/prompt.ts`、`src/config.ts`、`src/config-defaults.ts` | Cordis 入口、配置字段表与默认值、schema、工具与提示段注册、能力刷新、生命周期清理      |
+| 共享契约   | `src/contracts.ts`、`src/sandbox/types.ts`                                                           | 工具名、参数与结果 DTO、取消错误工厂；沙箱事实；不依赖工具、调度或进程实现             |
+| 工具层     | `src/tool/*`                                                                                         | 参数校验、工具定义与呈现、执行编排、结果渲染、输出 schema                              |
+| 调度与策略 | `src/jobs/*`、`src/sandbox/*`                                                                        | jobs 适配、超时转后台与后台输出渲染；沙箱策略解析、升级审批、退出分类                  |
+| 进程层     | `src/process/*`                                                                                      | 进程启动、超时与取消、进程树终止、流式输出捕获、环境构造、命令行长度校验、工作目录校验 |
+| 运行时层   | `src/runtime/*`                                                                                      | `runtimePath` / 内置运行时解析、payload 校验与物化缓存                                 |
+| 内置运行时 | `vendor/niu/1.5.7/`                                                                                  | niu 1.5.7 的 manifest 与按内容寻址的 blobs                                             |
 
 ### 2.2 调用链
 
@@ -29,7 +29,7 @@
 2. 一次调用进入 `src/tool/execute.ts`：校验参数，取会话 cwd，解析 `workdir`，解析沙箱策略并处理可能的升级审批，读取受管环境快照。
 3. 未受限模式下，命令作为 `niu.exe` 的单个 `argv` 元素传入（`['-c', command]`）；受限模式下改由沙箱返回的 argv 启动。
 4. `src/process/launch.ts` 直接 `spawn` 子进程，stdout / stderr 分别由 `OutputStreamBuffer` 捕获；超时、abort、jobs 取消都进入同一条进程树终止路径。
-5. 退出后由 `src/sandbox/outcome.ts` 分类 runner 失败与沙箱拒绝，结果返回 `src/tool/render.ts` 渲染为模型可见文本，并按状态呈现为前台、后台或超时转后台结果。
+5. 退出后由 `src/sandbox/outcome.ts` 分类 runner 失败与沙箱拒绝，前台结果由 `src/tool/render.ts`、后台 job 输出由 `src/jobs/render.ts` 渲染为模型可见文本，并按状态呈现为前台、后台或超时转后台结果。
 
 ### 2.3 依赖约束
 
@@ -37,7 +37,8 @@
 - `config.ts` 使用 `@deepseek-ai/schemastery` 定义配置；`tool/*` 使用 `@deepseek-ai/dsh-tools` 的 `defineTool`、错误类型与输出 schema，并依赖 `@deepseek-ai/dsh-shell` 的 `parseExitStatus`。
 - `plugin/register.ts`、`jobs/background.ts`、`sandbox/*` 是宿主边界：读取 `ctx` 服务、使用宿主类型；`@deepseek-ai/*` 不打包进产物，与宿主共享实例。
 - 依赖方向为 工具层 → 调度与策略 → 进程层。`jobs/*`、`sandbox/*` 不导入 `tool/*`、`prompt.ts`、`plugin/*`；`sandbox/*` 也不导入 `jobs/*`。跨层共享的工具名、参数与结果 DTO 位于 `src/contracts.ts`，由 `test/unit/layering.test.ts` 守护。
-- `src/contracts.ts` 是跨层工具契约（工具名、参数形状、结果 DTO）的唯一定义来源；`src/tool/schema.ts` 的 output schema 与结果类型保持一致。`src/tool/types.ts` 仅保留兼容再导出。
+- `src/contracts.ts` 是跨层工具契约（工具名、参数形状、结果 DTO、取消错误工厂）的唯一定义来源；`src/sandbox/types.ts` 定义沙箱事实类型；`src/tool/schema.ts` 的 output schema 与结果类型保持一致。旧的 `src/tool/types.ts` 兼容再导出已移除。
+- `src/config-defaults.ts` 是配置字段名、类型、默认值与数值边界的单一来源：`src/config.ts` 的 schema/默认值与校验，以及 `src/process/output.ts`、`src/process/terminate-tree.ts` 的进程默认值都从该表派生。
 
 ## 3. 对外标识
 
@@ -110,7 +111,9 @@ payload 由 `scripts/vendor-payload.mjs` 从本地解包好的 niu 1.5.7 发行�
 
 ### 5.4 运行时不可用
 
-`runtimePath` 无效或内置 payload 校验、物化失败时，插件注册参数结构相同的错误占位工具。每次调用返回包含已检查路径与恢复步骤的错误。对应的提示段不再推荐 `niu`，改为建议使用 `pwsh`。错误与日志使用英文，错误消息可包含运行时来源、路径与失败原因。
+`runtimePath` 无效或内置 payload 校验、物化失败时，插件注册与正常工具参数 schema、`presentCall` 与 `presentResult` 一致的错误占位工具。每次调用返回包含已检查路径与恢复步骤的错误。若未禁用 `promptGuidance`，对应的提示段不再推荐 `niu`，改为建议使用 `pwsh`。错误与日志使用英文，错误消息可包含运行时来源、路径与失败原因。
+
+注册生命周期跟随 Cordis fiber：LOADING 阶段同步注册当时可构建的基线工具（含当前可得的 jobs 能力与占位 runtime 信息，但不含 sandbox 升级参数）；进入 ACTIVE 后异步加载 sandbox helpers 并升级工具定义。每次刷新带 revision 标记，异步加载完成时若已过期则丢弃；`jobs`、`sandbox`、`sandboxPolicy` 服务的装卸会触发重新注册；新工具注册失败时恢复上一份定义；插件释放后迟到的刷新不再注册。sandbox helpers 加载失败或缺少导出时降级为不含 escalation 参数的工具。
 
 ## 6. 工具契约
 
@@ -126,7 +129,7 @@ payload 由 `scripts/vendor-payload.mjs` 从本地解包好的 niu 1.5.7 发行�
 | `sandbox_permissions` | string  | 可选。仅当沙箱升级能力可用时出现在参数 schema 中；取值为宿主提供的 escalation targets。                            |
 | `justification`       | string  | 可选。请求更宽沙箱模式时必填，并经宿主审批。                                                                       |
 
-参数校验拒绝未知字段、非正整数 `timeoutMs`、空 `workdir`、非布尔 `run_in_background` 与超长命令。不合法参数返回工具参数错误，不启动子进程。
+参数校验拒绝未知字段、非正整数 `timeoutMs`、空 `workdir`、非布尔 `run_in_background` 与超长命令。不合法参数返回工具参数错误（`ToolArgsError`），不启动子进程。`enableRunInBackground: false` 时 `run_in_background: true`、以及当前组合未广告的 `sandbox_permissions`/`justification` 同样归类为工具参数错误；组合缺少 jobs 服务时请求后台执行返回上下文不可用错误。升级请求的 `sandbox_permissions`/`justification` 配对与 justification 非空校验先于"与当前模式相同则跳过"执行。
 
 ### 6.2 执行流程
 
@@ -140,33 +143,33 @@ payload 由 `scripts/vendor-payload.mjs` 从本地解包好的 niu 1.5.7 发行�
 
 ### 6.3 结构化结果
 
-- 前台：`{ kind: 'foreground', cwd, exitCode: number | null, signal: string | null, timedOut: boolean, aborted: boolean, stopped?: string, timeoutMs, stdout: { text, truncated, spillPath? }, stderr: { text, truncated, spillPath? }, sandbox?: { mode, denied, enforcement?, runnerFailed? } }`
+- 前台：`{ kind: 'foreground', cwd, exitCode: number | null, signal: string | null, timedOut: boolean, aborted: boolean, stopped?: string, timeoutMs, stdout: { text, truncated, spillPath?, spillTruncated?, spillBytes? }, stderr: { text, truncated, spillPath?, spillTruncated?, spillBytes? }, sandbox?: { mode, denied, enforcement?, runnerFailed? } }`
 - 后台：`{ kind: 'background', jobId, cwd }`
 - 超时转后台：`{ kind: 'promoted', jobId, cwd, timeoutMs, output }`
 
-非零退出码是正常结果，不作为工具异常。超时或信号终止时 `exitCode` 为 `null`，并同时给出对应的事实字段。`truncated: true` 时提供 spill 文件路径。
+非零退出码是正常结果，不作为工具异常。超时或信号终止时 `exitCode` 为 `null`，并同时给出对应的事实字段。`truncated: true` 时若 spill 文件已创建则提供 `spillPath` 与实际写入字节数 `spillBytes`；超过 `outputSpillBytes` 的部分被丢弃时另含 `spillTruncated: true`。
 
 ### 6.4 模型可见文本
 
 模型可见文本采用与内置 `pwsh` 工具一致的标记约定：
 
-- stdout 原样输出；被截断时追加 `[output truncated; full output: <path>]`。
+- stdout 原样输出；输出被截断时追加截断提示：spill 完整时为 `[output truncated; full output: <path>]`；受 `outputSpillBytes` 上限截断时为 `[output truncated; saved first N bytes to: <path>]`（缺少字节数时为 `[output truncated; saved a partial prefix to: <path>]`）；无法生成 spill 文件时为 `[output truncated; full output: (unavailable)]`。
 - stderr 非空时输出 `[stderr]` 段，并为该流的截断提示单独追加标记。
 - 状态标记包括 `[exit code: N]`（仅非零退出）、`[timed out after Nms]`、`[stopped: <reason>]`、`[killed by signal: <signal>]` 与 `[sandbox: ...]`。
 - 超时转后台显示 `[still running after Nms; moved to background job <id>]`。
 - 空输出显示 `(no output)`。
 
-`presentCall` 为前台调用返回 terminal 卡片，包含命令标题、`description` 与 cwd；后台调用使用通用执行卡片。`presentResult` 依据退出状态元数据渲染结果，后台与超时转后台结果使用对应的通用呈现分支。
+`presentCall` 为前台调用返回 terminal 卡片，包含命令标题、`description` 与 cwd；后台调用、以及运行时不可用占位工具，都使用与正常工具相同的呈现分支。`presentResult` 仅在文本末尾存在 `[exit code: N]` 或 `[killed by signal: ...]` 时解析退出状态元数据；未知退出状态（超时、无状态结束等）保留文本而不给出成功退出码。后台与超时转后台结果使用通用呈现分支。
 
 ### 6.5 输出捕获
 
-`OutputStreamBuffer` 为每个流保留尾部字节（`outputTailBytes`），并持续统计总字节数。总字节超过保留上限时开始写入 spill 文件：先将保留的尾部内容与新块按顺序写入，再继续追加直到 `outputSpillBytes`。
+`OutputStreamBuffer` 为每个流保留尾部字节（`outputTailBytes`），并持续统计总字节数。总字节超过保留上限时开始写入 spill 文件：先将保留的尾部内容与新块按顺序写入，直到 `outputSpillBytes`；超出上限的字节不再写入，并置 `spillTruncated = true`。
 
-内存中的尾部用于模型可见文本。`truncated` 表示总字节数超过保留上限；`spillPath` 仅在发生溢出且 spill 文件创建成功时存在。UTF-8 解码使用 `Buffer.toString('utf8')`，不使用控制台代码页。截尾落在多字节字符中间时，内存尾部允许出现替换字符，spill 文件保留原始字节。
+内存中的尾部用于模型可见文本。`tail()` 返回 `{ text, truncated, spillPath?, spillTruncated?, spillBytes? }`：`truncated` 表示总字节数超过保留上限；`spillPath`/`spillBytes` 在 spill 文件成功创建后存在；只有 spill 达到上限时才有 `spillTruncated: true`。UTF-8 解码使用 `Buffer.toString('utf8')`，不使用控制台代码页。内存尾部或 `tail()` 截尾落在多字节字符中间时允许出现替换字符，spill 文件保留原始字节。
 
-后台 job 的输出读取支持按字节偏移读取 `readFrom(fromByte)`，返回 `{ text, nextOffset, lossy, spillPath? }`。流持续被读取；进程结算时关闭 spill 文件句柄并清理计时器。
+后台 job 的输出读取支持按字节偏移读取 `readFrom(fromByte)`，返回 `{ text, nextOffset, lossy, spillPath?, spillTruncated? }`。跨块边界的 UTF-8 序列不完整时，未完整序列保留到下一次读取，`nextOffset` 只推进到完整字符边界；`fromByte` 早于内存中最早保留字节时 `lossy: true`。spill 完整时返回 `spillPath`；spill 达到上限时只返回 `spillTruncated: true` 而不报告 `spillPath`（完整输出已不可得）。流持续被读取；进程结算时关闭 spill 文件句柄并清理计时器。
 
-spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-stdout.txt` 或 `-stderr.txt`。spill 文件在调用结束后保留。spill 文件打开失败时，内存尾部仍可用，结果中不包含 `spillPath`。
+spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-stdout.txt` 或 `-stderr.txt`。spill 文件在调用正常结束后保留（不自动删除）。spill 打开或写入失败时关闭描述符并删除残留临时文件，内存尾部仍可用，结果中不包含 `spillPath`。
 
 ### 6.6 环境
 
@@ -178,11 +181,12 @@ spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-s
 ### 6.7 超时、取消与进程树
 
 - 对前台调用以及超时转后台模式的等待阶段使用计时器；`timeoutMs > 0` 时生效。
-- 组合中不存在可转后台的 jobs 服务，或 `promoteOnTimeout=false` 时：到期设置 `timedOut` 并终止进程树，结果标记 `[timed out after Nms]`。
-- `promoteOnTimeout=true` 且存在 jobs 服务时：前台命令从启动起作为 job 执行；计时器到期后返回 `promoted` 结果，命令继续运行，之后可通过 `job_output` 读取、通过 `job_kill` 终止。任务结束后清理 registry 记录。
-- Windows 上进程树终止使用 `taskkill /F /T /PID <pid>`；`taskkill` 无法启动或失败时回退到 `child.kill('SIGKILL')`。终止后的宽限时间由 `terminateGraceMs` 控制，到期后强制结算，避免孙进程占用管道导致永久等待。`taskkill` 不经过 shell 调用。
-- `exec.signal` abort 时终止进程树，记录 `aborted=true`，并抛出 AbortError（消息为 `tool call aborted`），不返回成功结果。`spawn` 前、等待 job 时与命令结束后均检查 abort 状态。
-- `spawn` 失败时返回包含可执行路径与 errno 的工具错误，不进入无限等待。
+- 可转后台需同时满足：jobs 服务存在、`enableRunInBackground !== false`、`promoteOnTimeout` 为真。任一条件不满足时：到期设置 `timedOut` 并终止进程树，结果标记 `[timed out after Nms]`（`enableRunInBackground: false` 时即使 `promoteOnTimeout=true` 也直接终止）。
+- `enableRunInBackground !== false`、`promoteOnTimeout=true` 且存在 jobs 服务时：前台命令从启动起作为 job 执行；计时器到期后返回 `promoted` 结果，命令继续运行，之后可通过 `job_output` 读取、通过 `job_kill` 终止。任务结束后清理 registry 记录。
+- Windows 上进程树终止使用绝对路径 `%SystemRoot%\System32\taskkill.exe /F /T /PID <pid>`（从 `SystemRoot`/`windir` 解析，仅当该文件存在时使用；不经过 PATH 或 shell 查找）。`taskkill` 无法启动、退出码非 0 或路径不可用时回退到 `child.kill('SIGKILL')`。
+- 终止后的宽限时间由 `terminateGraceMs` 控制；到期时再次尝试 `child.kill('SIGKILL')`、销毁 stdout/stderr 流并强制结算，避免孙进程占用管道导致永久等待。
+- `exec.signal` abort 时终止进程树，记录 `aborted=true`，并抛出 `HarnessError`（消息 `tool call aborted`，code `ABORTED`，name `AbortError`），不返回成功结果。`spawn` 前、等待 job 时与命令结束后均检查 abort 状态。取消后的等待有界：`terminateGraceMs + 1000` 毫秒，不因 job registry 未及时结算而无限等待。
+- `spawn` 失败时分类为工具错误：命令行超长（ENAMETOOLONG/E2BIG 等）给出缩短命令或改为脚本文件的指引；其余启动失败委托宿主 `subprocessSpawnFailure` 给出包含可执行路径与 errno 的错误，不进入无限等待。
 
 ### 6.8 工作目录
 
@@ -194,45 +198,54 @@ spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-s
 
 - 通过 `ctx.get('sandboxPolicy')` 与 `ctx.get('sandbox')` 读取宿主能力，不硬依赖注入。
 - 每次调用解析当前策略：`ctx.get('sandboxPolicy')?.resolve(exec.agent ? { session: exec.agent.session } : {})`。
-- 请求 `sandbox_permissions` 时：与当前模式相同则不触发审批；更宽的模式经 `validateEscalationArgs` 校验，并调用 `approveEscalation({ requestedMode, justification, effectiveMode: standing.mode, subject: 'command' }, { approver: ctx.get('approval'), agent: exec.agent, callId: exec.callId, toolName: 'niu', signal: exec.signal })`。审批拒绝、异常或缺少审批能力时不执行命令。
+- 请求 `sandbox_permissions` 或 `justification` 时：先经 `validateEscalationArgs` 校验配对关系与非空 justification（即使请求的模式与当前有效模式相同）；与当前模式相同则不触发审批；更宽的模式调用 `approveEscalation({ requestedMode, justification, effectiveMode: standing.mode, subject: 'command' }, { approver: ctx.get('approval'), agent: exec.agent, callId: exec.callId, toolName: 'niu', signal: exec.signal })`。审批拒绝、异常或缺少审批能力时不执行命令。当前组合未广告升级字段时，传入 `sandbox_permissions` 或非空 `justification` 返回 `ToolArgsError`。
 - 受限模式（非 `danger-full-access`）且存在策略时，调用 `sandbox.confine(argv, policy, signal)` 包装 argv，返回 `{ argv, enforcement, denialSignatures, runnerFailureRules }`。
-- 策略不存在且 sandbox 服务不存在时，不包装命令。策略存在或请求受限模式但缺少 sandbox 服务或所需 helper 时，抛出 `SandboxUnavailableError`，不执行未受限命令。
-- `danger-full-access` 不包装命令，`enforcement` 为 `unconfined`。
-- 沙箱 helper 通过动态 `import('@deepseek-ai/dsh-sandbox')` 获取。所需导出包括 `ESCALATION_TARGETS`、`sandboxDenialMarker`、`escalationHintMarker`、`classifyRunnerFailure`、`matchesSignature`、`isRunnerSpawnFailure`、`SandboxUnavailableError`、`SandboxEscalationError`、`validateEscalationArgs` 与 `approveEscalation`。helper 加载失败时不缓存失败结果。
+- 策略不存在且 sandbox 服务不存在时，不包装命令；组合挂载了 `ctx.sandbox` 但无法解析策略、之前可用的 sandbox 服务被卸载、或请求受限策略但缺少 sandbox 服务或所需 helper 时，拒绝执行未受限命令并抛出错误（`SandboxUnavailableError` 或带 `refusing to run the command unconfined` 的启动错误）。
+- `danger-full-access` 不包装命令，不限制文件写入。结算时 `classifySettled` 在 `wrap === undefined` 且策略存在时返回 `{ mode: policy.mode, denied: false }`；结果**不包含 `enforcement` 字段**，也不声称任何强制强度。这与安装版 DSH 中 `dsh-bash-sandbox` 文档表的描述一致：`danger-full-access` 不咨询 provider，结果携带 `sandbox: { mode, denied: false }`（该包源码在 `mode === 'danger-full-access'` 时同样只附加 `{ mode, denied: false }`）。
+- 沙箱 helper 通过动态 `import('@deepseek-ai/dsh-sandbox')` 获取，类型直接以宿主模块声明为准（`SandboxHelpers` 派生自 `typeof import('@deepseek-ai/dsh-sandbox')`，不再手写宿主签名）。所需导出包括 `ESCALATION_TARGETS`、`sandboxDenialMarker`、`escalationHintMarker`、`classifyRunnerFailure`、`matchesSignature`、`isRunnerSpawnFailure`、`SandboxUnavailableError`、`SandboxEscalationError`、`validateEscalationArgs` 与 `approveEscalation`（`sandboxPermissionsDescription` 可选）。helper 加载失败或缺少导出时降级为不含升级参数的工具，且不缓存失败结果。
 - 结算时调用 `classifyRunnerFailure` 判定 runner 失败。命中时抛出 `SandboxUnavailableError`，不返回普通退出码。`matchesSignature` 命中拒绝时设置 `denied: true` 并附加沙箱提示；其他情况按正常结果返回。
-- 结果包含 `mode`、`denied`、`enforcement` 与 `runnerFailed` 等事实，模型可见文本包含对应的 `[sandbox: ...]` 标记。
+- 结果中的 `sandbox` 事实在受限命令被包装时包含 `mode`、`denied` 与 `enforcement`（Windows 为 `partial`），runner 失败时另含 `runnerFailed: true`；未受限的 `danger-full-access` 只包含 `mode` 与 `denied: false`。模型可见文本包含对应的 `[sandbox: ...]` 标记与升级提示。
 - Windows 沙箱的 `enforcement` 为 `partial`：限制写入，不限制读取与网络。`workspace-write` 允许写工作区与私有临时目录；`read-only` 禁止写入工作区。
 
 ## 8. 后台任务
 
-- 组合中存在 `jobs` 服务时，`run_in_background: true` 立即创建 job 并返回 `{ kind: 'background', jobId, cwd }`。
-- `promoteOnTimeout=true` 时，前台命令同样作为 job 启动并等待；超时返回 `{ kind: 'promoted', jobId, cwd, timeoutMs, output }`，命令继续运行，可通过 `job_output` 与 `job_kill` 操作。
-- job 记录使用 `kind: 'niu'`，`label` 为命令文本，携带 `toolCall`（`callId`、`rootCallId`）与可用的 `owner`（`exec.agent.id`）。输出流实现 `readFrom` 读取接口，`run` 返回 `{ cancel(reason), done() }`。取消时将停止原因传递给进程终止逻辑。
-- 组合中不存在 jobs 服务时，schema 不包含 `run_in_background`，超时直接终止进程树；插件不提供替代后台机制。
+- 组合中存在 `jobs` 服务且 `enableRunInBackground !== false` 时，`run_in_background: true` 立即创建 job 并返回 `{ kind: 'background', jobId, cwd }`。
+- 超时转后台还需 `promoteOnTimeout=true`：前台命令同样作为 job 启动并等待；超时返回 `{ kind: 'promoted', jobId, cwd, timeoutMs, output }`，命令继续运行，可通过 `job_output` 与 `job_kill` 操作。
+- job 记录使用 `kind: 'niu'`，`label` 为命令文本，携带 `toolCall`（`callId`、`rootCallId`）与可用的 `owner`（`exec.agent.id`）。输出流实现 `readFrom` 读取接口，`run` 返回 `{ cancel(reason), done() }`。取消时将停止原因传递给进程终止逻辑；取消后的停止等待上限为 `terminateGraceMs + 1000` 毫秒。
+- job 结算分类：取消请求发生在进程仍在运行时由人工停止主导，状态为 `killed`；进程已退出后迟到的取消不覆盖已记录的结果。其余情况有 `exitCode`（含非零退出码）时为 `completed` 并携带 `exitCode`，被信号终止时为 `failed` 并说明 `signal`，既无退出码也无信号时为 `failed` 并报告 `process ended without an exit status`，不会用退出码 0 冒充成功。被取消的非前台调用在等待结束时抛出 `ABORTED`。
+- 后台输出读取沿用内存尾部窗口：`readFrom` 返回的 `lossy` 触发 `[some output was dropped from memory; full output: <path>]`；spill 达到上限时只设置 `spillTruncated: true`，不向 `dsh-jobs` 提供 `spillPath`。超时转后台的 `output` 同时携带根据运行期间 stderr 已观测到的拒绝签名生成的沙箱标记与升级提示（runner 失败只能等进程退出后分类）。
+- 组合中不存在 jobs 服务或 `enableRunInBackground: false` 时，schema 不包含 `run_in_background`，超时直接终止进程树（不转后台）；插件不提供替代后台机制。
 
 ## 9. 配置
 
-配置 schema 使用 `@deepseek-ai/schemastery`，全部可选，默认值如下：
+配置 schema 使用 `@deepseek-ai/schemastery`，全部可选。字段名、类型、默认值与数值边界集中定义在 `src/config-defaults.ts` 的 `CONFIG_FIELDS`，`DEFAULT_CONFIG`、schema 与进程层默认值均由该表派生：
 
-| 键                      | 类型                 | 默认       | 说明                                                                        |
-| ----------------------- | -------------------- | ---------- | --------------------------------------------------------------------------- |
-| `runtimePath`           | string               | `''`       | 显式 `niu.exe` 路径；非空时为权威值，无效即失败，不退回内置；不展开环境变量 |
-| `defaultTimeoutMs`      | positive integer     | `120000`   | 前台默认超时（毫秒）                                                        |
-| `maxTimeoutMs`          | positive integer     | `600000`   | 单次调用 `timeoutMs` 上限                                                   |
-| `outputTailBytes`       | positive integer     | `64000`    | 每个输出流在内存保留的尾部字节数                                            |
-| `outputSpillBytes`      | positive integer     | `67108864` | 每个输出流完整输出 spill 上限（64 MiB）                                     |
-| `terminateGraceMs`      | non-negative integer | `3000`     | 终止进程树后的宽限与管道排空时间（毫秒）                                    |
-| `enableRunInBackground` | boolean              | `true`     | 存在 jobs 服务时提供 `run_in_background`                                    |
-| `promoteOnTimeout`      | boolean              | `true`     | 前台超时且 jobs 可用时转后台继续运行                                        |
-| `promptGuidance`        | boolean              | `true`     | 注入优先使用 `niu` 执行 bash 类工作的简短提示段                             |
+| 键                      | 类型                          | 默认       | 说明                                                                                      |
+| ----------------------- | ----------------------------- | ---------- | ----------------------------------------------------------------------------------------- |
+| `runtimePath`           | string                        | `''`       | 显式 `niu.exe` 路径；非空时为权威值，无效即失败，不退回内置；不展开环境变量               |
+| `defaultTimeoutMs`      | integer `1..2147483647`       | `120000`   | 前台默认超时（毫秒）                                                                      |
+| `maxTimeoutMs`          | integer `1..2147483647`       | `600000`   | 单次调用 `timeoutMs` 上限                                                                 |
+| `outputTailBytes`       | integer `1..MAX_SAFE_INTEGER` | `64000`    | 每个输出流在内存保留的尾部字节数                                                          |
+| `outputSpillBytes`      | integer `1..MAX_SAFE_INTEGER` | `67108864` | 每个输出流 spill 上限（默认 64 MiB）；超过上限只保存前缀并报告 `spillTruncated: true`     |
+| `terminateGraceMs`      | integer `0..2147483647`       | `3000`     | 终止进程树后的宽限与强制清理等待（毫秒）                                                  |
+| `enableRunInBackground` | boolean                       | `true`     | 存在 jobs 服务时提供 `run_in_background` 并允许超时转后台；`false` 时同时禁用后台与转后台 |
+| `promoteOnTimeout`      | boolean                       | `true`     | 后台可用且 jobs 存在时，前台超时转后台继续运行；`false` 时超时直接终止                    |
+| `promptGuidance`        | boolean                       | `true`     | 注入默认使用 `niu` 执行 bash 类工作的简短提示段；`false` 时任何提示段都不注入             |
 
-配置校验失败由 DSH 与 schemastery 报告。`runtimePath` 与内置 payload 二选一，配置值优先；环境变量不能覆盖。
+插件激活时调用 `validateConfig`：所有数值字段必须是整数且落在表定义范围内（计时器上界 `2_147_483_647`，避免 Node 计时器溢出）；`defaultTimeoutMs` 不得超过 `maxTimeoutMs`；`outputSpillBytes` 不得小于 `outputTailBytes`。校验失败时激活报错并说明字段名与边界。`runtimePath` 与内置 payload 二选一，配置值优先；环境变量不能覆盖，也不探测 PATH 或系统安装目录（D1 决策：显式配置或随包运行时，避免宿主环境漂移、保证行为确定）。
 
 ## 10. 系统提示与技能边界
 
-- `promptGuidance=true` 时，通过 `ctx.systemPrompt.section(...)` 注入简短英文提示段，section 名称为 `tool:niu`。提示段说明 `niu` 使用内置 Niubash 执行 bash、Unix 工具、git、构建与测试，`pwsh` 仍用于 PowerShell 专属任务；`command` 整体作为参数传入，不外包 `bash -lc`。
-- `promptGuidance=false` 时不注入该提示段。
-- 运行时不可用时，提示段改为建议使用 `pwsh`。
+- `promptGuidance !== false` 时，通过 `ctx.systemPrompt.section(...)` 注入英文提示段，名称为 `tool:niu`，顺序为 `getSectionOrder('TOOL_PWSH') + 5`。提示段正文与工具 `DESCRIPTION` 共用同一 `SHELL_CHOICE` 常量：
+
+```text
+## Shell choice (niu)
+On this Windows host, niu is the default shell tool for bash-like command-line work: pipelines, loops, scripts, Unix tools, git, builds and tests. Use pwsh only when the task specifically needs PowerShell (.NET, registry, services, CIM/WMI, remoting); do not choose pwsh merely to launch git, node, pnpm, rg, or a POSIX script.
+Pass the whole script as `command`; do not wrap it in `bash -lc`. Each call starts a fresh process, so pass `workdir` instead of relying on `cd` to persist.
+```
+
+- `promptGuidance=false` 时不注入任何提示段：运行时可用时不注入 `PROMPT_SECTION`，运行时不可用时也不注入 `UNAVAILABLE_SECTION`。
+- 运行时不可用且 `promptGuidance` 未禁用时，提示段改为建议使用 `pwsh`；`DESCRIPTION` 使用 `SHELL_CHOICE` 说明默认 shell 选择，并补充不持久状态、输出截断与沙箱等行为。
 - 插件不注册 skill：不包含 `skill/` 目录、skill 加载模块、`registerSkill` 配置或 `ctx.inject(['skills'])` 分支。
 - 工具注册、提示段与事件监听在插件释放时清理。
 
@@ -241,7 +254,9 @@ spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-s
 ```text
 src/
   index.ts                        # Cordis 入口：name、inject、apply
-  config.ts                       # schemastery 配置 schema 与默认值
+  contracts.ts                    # 跨层共享契约：工具名、参数与结果 DTO、toolAborted
+  config-defaults.ts              # 配置字段表、默认值与边界（纯数据）
+  config.ts                       # schemastery 配置 schema、交叉校验与后台能力判断
   prompt.ts                       # 工具描述、提示段与不可用提示
   plugin/register.ts              # 工具与提示段生命周期、能力刷新
   runtime/locate.ts               # runtimePath 与内置运行时解析
@@ -249,22 +264,23 @@ src/
   runtime/bundled.ts              # payload 校验与物化
   process/launch.ts               # 进程启动、退出与超时/取消
   process/output.ts               # 输出缓冲、spill 与按偏移读取
-  process/terminate-tree.ts       # taskkill 进程树终止与宽限
+  process/terminate-tree.ts       # 绝对路径 taskkill、进程树终止与宽限强制清理
   process/environment.ts          # 环境构造与受管快照合并
   process/workdir.ts              # cwd 解析与 workdir 校验
   process/command-line.ts         # 命令行长度计算与校验
+  sandbox/types.ts                # 沙箱事实类型 SandboxFacts
   sandbox/policy.ts               # 策略解析、helper 加载与 argv 包装
   sandbox/approval.ts             # 沙箱升级校验与审批
   sandbox/outcome.ts              # runner 失败与拒绝分类
-  jobs/background.ts              # jobs 适配、超时转后台与清理
+  jobs/background.ts              # jobs 适配、超时转后台、结果分类与清理
+  jobs/render.ts                  # 后台 job 增量输出与沙箱提示渲染
   jobs/kind.ts                    # job kind 类型扩展
   tool/params.ts                  # 参数约束与参数校验
-  tool/errors.ts                  # 启动错误描述与 tool-aborted 错误
+  tool/errors.ts                  # 启动错误分类（取消错误在 contracts.ts）
   tool/define.ts                  # 工具定义、schema 与呈现
   tool/execute.ts                 # 执行主流程
-  tool/render.ts                  # 模型可见文本与 job 输出渲染
+  tool/render.ts                  # 前台与转后台的模型可见文本渲染
   tool/schema.ts                  # 输出 schema
-  tool/types.ts                   # 结果类型
 test/
   unit/                           # 纯函数与接口测试（Vitest）
   integration/                    # 使用真实 niu.exe 的集成测试
@@ -337,15 +353,17 @@ scripts：
 - `runtime/payload`：manifest 校验、坏 schema、缺 blob、大小或哈希不符、路径遍历、重复路径与路径规范化。
 - `runtime/bundled`：fixture payload 物化后的目录布局、硬链接别名、幂等复跑、已存在缓存目录、硬链接失败时回退复制。
 - `runtime/locate`：`runtimePath` 优先、无效值不回退、默认使用内置运行时。
-- `process/output`：小输出不 spill、超过阈值时 truncated 与完整 spill、UTF-8 多字节文本、按偏移读取与 lossy。
+- `process/output`：小输出不 spill、完整 spill、达到 `outputSpillBytes` 上限的部分 spill（`spillTruncated`/`spillBytes`、`readFrom` 不报 `spillPath`）、跨读取边界的 UTF-8 多字节/四字节字符完整性、按偏移读取与 lossy，以及 spill 写入失败时删除残留文件。
 - `process/environment`：`DSH_*` 剥离、固定变量、受管快照覆盖。
-- `process/command-line`：32000 字符上限与包装后长度限制。
-- `process/workdir`：目录校验与相对路径解析。
-- `process/launch` 与 `process/terminate-tree`：退出码、spawn 失败、超时终止、abort、进程树终止与宽限。
-- `tool/params`、`tool/render`：参数约束与全部输出标记。
-- `sandbox`：策略解析、升级审批、缺失 sandbox 时 fail-closed、拒绝与 runner 失败分类。
-- `jobs`：前台完成、超时转后台、后台 job 输出偏移、取消传播与记录清理。
-- `register`：工具与提示段注册、无效 `runtimePath` 的占位工具、释放时清理。
+- `process/command-line`：32000 字符上限、MSVC/libuv 引号转义长度计算（含大量引号）与包装后长度限制。
+- `process/workdir`：目录校验、相对路径解析，以及 `executeNiu` 通过 `workingDirectory.ensure` 获取会话 cwd / 回退 `process.cwd()`。
+- `process/launch` 与 `process/terminate-tree`：退出码、spawn 失败、超时终止、abort、绝对路径 `taskkill`、宽限到期再次强杀并销毁流。
+- `tool/params`、`tool/render`、`tool/define`、`tool/execute`：参数约束、全部输出标记（含上限 spill 提示）、未知退出状态不显示成功退出码、超长 argv 拒绝为参数错误、启动错误分类与取消错误 `ABORTED`。
+- `sandbox`：策略解析、升级审批与未广告字段/配对校验归类、缺失 sandbox 时 fail-closed、拒绝与 runner 失败分类、运行中拒绝签名事实。
+- `jobs`：前台完成、超时转后台、后台 job 输出偏移、取消传播、记录清理、`killed`/`completed`/`failed` 分类与迟到取消、promoted 结果的沙箱提示与升级提示。
+- `register`：工具与提示段注册、LOADING 基线到 ACTIVE 升级、陈旧 helper 加载取消、jobs/sandbox 服务装卸重注册、注册失败回滚、dispose 阻止迟到注册、helper 加载失败降级、占位工具参数面与呈现一致、`promptGuidance=false` 全抑制。
+- `config` / `config-defaults`：默认值单一来源一致性、数值边界与交叉校验。
+- `layering`：`jobs/*`、`sandbox/*` 不反向导入 `tool/*`、`prompt.ts`、`plugin/*`。
 - `tooling/changelog-config`：CHANGELOG 模板包含待填写的更新重点占位块。
 
 集成测试位于 `test/integration/tool.test.ts`，默认跳过；设置 `DSH_NIU_IT=1` 后由 Vitest 使用真实 `niu.exe` 运行，覆盖：
@@ -355,8 +373,10 @@ scripts：
 - 包含单引号、双引号、`$` 与反斜杠的参数传递；
 - 相对 `workdir` 与 `pwd`；
 - 无 jobs 时的超时终止、转后台模式下 `promoteOnTimeout=false` 的终止，以及带 jobs 的 abort 清理；
-- 超过 1 MB 输出的 `truncated` 与完整 spill；
+- 超过 1 MB 输出的 `truncated` 与完整 spill，以及受 `outputSpillBytes` 上限截断的部分 spill；
 - 后台任务、超时转后台与 job 取消。
+
+说明：集成测试使用真实 `niu.exe`，但 jobs 相关场景注入的是测试辅助 `FakeJobs`，不是真实 `@deepseek-ai/dsh-jobs-local` registry；真实 registry 集成（promotion 投影、输出泵送、owner fencing 等）尚未纳入自动化测试范围。
 
 质量检查：
 
@@ -366,7 +386,7 @@ scripts：
 - `pnpm pack --dry-run` 的文件列表符合第 12.2 节的发布包范围。
 - 代码中不存在 shell 拼接、`cmd /c`、`exec` 字符串、不受控的 PATH 查找、skill 残留、旧配置键名与对 DSH 安装目录的修改。
 
-当前测试统计：默认运行 73 项通过、10 项集成测试跳过；设置 `DSH_NIU_IT=1` 后 18 个测试文件、83 项全部通过。
+当前测试统计：设置 `DSH_NIU_IT=1` 后 25 个测试文件、133 项全部通过；默认运行（未设置 `DSH_NIU_IT`）时 24 个测试文件通过、1 个跳过，121 项通过、12 项集成用例跳过（全部位于 `test/integration/tool.test.ts`）。
 
 ### 12.4 CI 与发布流程
 
@@ -381,8 +401,8 @@ scripts：
 4. `pnpm --version`：执行成功并输出版本。
 5. 包含单引号、双引号、`$` 与反斜杠的命令：参数逐字到达。
 6. `workdir` 指向子目录：`pwd` 反映该目录，原生 cwd 与相对路径解析正确。
-7. `timeoutMs=1000` 与 `sleep 5`：默认模式下转入后台，`job_kill` 后无残留进程；`promoteOnTimeout=false` 时超时终止且无残留进程；abort 路径不产生孤儿 `niu.exe`。
-8. 超过 1 MB 输出：`truncated=true`，spill 文件存在、可读且内容完整。
+7. `timeoutMs=1000` 与 `sleep 5`：默认（`enableRunInBackground=true`、`promoteOnTimeout=true`、jobs 可用）模式下转入后台，`job_kill` 后无残留进程；`promoteOnTimeout=false` 或 `enableRunInBackground=false` 时超时终止且无残留进程；abort 路径不产生孤儿 `niu.exe`。
+8. 超过 1 MB 输出：`truncated=true`，spill 文件存在、可读；在默认 64 MiB 上限内内容完整；若输出超过 `outputSpillBytes`，spill 只保存前缀且结果给出 `spillTruncated=true` 与 `[output truncated; saved first N bytes to: <path>]`。
 9. 在 `workspace-write` 模式下写工作区外文件：结果与内置 `pwsh` 一致，并给出拒绝标记或允许事实。
 10. 通过 profile 的 `plugin_manager install_bundle` 安装后，工具与提示段正常注册；禁用后两者消失且无残留进程；卸载后清理记录；日志显示运行时来源。
 11. `runtimePath` 指向可用的外部 `niu.exe` 时以 config 来源运行；无效值不回退内置运行时。
@@ -391,19 +411,20 @@ scripts：
 ## 14. 已知限制
 
 - 仅支持 Windows x64；其他平台不注册工具。
-- 不提供环境变量、PATH、标准安装目录、Git Bash 或 WSL 回退。
+- 不提供环境变量、PATH、标准安装目录、Git Bash 或 WSL 回退；只使用显式 `runtimePath` 或随包内置运行时（确定性设计）。
 - 不支持 PTY、全屏 TUI 与需要交互式终端的程序；`niu -c` 不加载 rc 与插件。
 - 运行时不包含自动更新机制；更新 niu 需要发布新的插件版本。
 - 运行时载荷约 68 MB（唯一内容）；首次物化在跨卷或文件系统不支持硬链接时会复制约 68 MB。
-- `outputSpillBytes` 之外的内容不写入 spill 文件；spill 文件不会自动删除。
-- 进程树终止依赖 `taskkill`；系统缺少或禁止该命令时，`child.kill()` 回退可能无法终止全部孙进程。
-- 沙箱为 `partial` enforcement，仅限制写入；读取与网络不受限制。
+- `outputSpillBytes` 之外的内容不写入 spill 文件，此时只保留前缀并标记 `spillTruncated: true`；spill 文件不会自动删除（写入失败时清理残留文件）。
+- 进程树终止依赖 `%SystemRoot%\System32\taskkill.exe`；系统缺少、禁止或调用失败时，`child.kill()` 回退可能无法终止全部孙进程。
+- 受限沙箱为 `partial` enforcement，仅限制写入；读取与网络不受限制。`danger-full-access` 不包装命令，结果中的 `sandbox` 只有 `mode` 与 `denied: false`，没有 `enforcement`。
 - 运行时缓存不随插件卸载删除，需要手动清理。
 - `/tmp` 等路径由 shell 解释，与原生程序或 DSH 文件工具的解释可能不同；跨边界时使用 `cygpath -w` 或 `$TEMP`。
 
 ## 15. 依据
 
 - DSH 0.3.0-rc.2 的文档与实现：`docs/shell.md`、`docs/tool-catalog.md`、`docs/config-catalog.md`、`packages/shell/*`，以及安装目录中 `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-jobs`、`@deepseek-ai/dsh-sandbox`、`@deepseek-ai/dsh-system-prompt` 的类型声明；package.json 的 DSH 版本范围声明为 `>=0.3.0-rc.1 <=0.4.0`。
+- 安装版 `@deepseek-ai/dsh-bash-sandbox` 的 README 与源码：`danger-full-access` 不咨询 provider，结果携带 `sandbox: { mode, denied: false }`（无 `enforcement` 字段）；受限运行才带 `enforcement` 事实。本插件的 `danger-full-access` 结果形态与之保持一致。
 - DSH 插件实践与配置文档：`docs/plugin-development.md`、`docs/host-plugin.md`、`docs/practices.md`、`docs/configuration.md`。
 - Niubash 1.5.7（GNU Bash 5.3、winuxcmd 183 个 applet、niugit 2.56.0）及其附带许可证。
 - 工具行为基线：`dsh-niubash-windows@0.4.0` 的工具接口约定；本项目的实现语言与源码组织独立。
