@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.1.1](https://github.com/yangxu52/dsh-niu-shell/compare/v0.1.0...v0.1.1) (2026-12-16)
+
+**更新重点 Highlight**
+
+本版本没有新增 `niu` 工具能力，主要完成工程化与发布流程：迁移到 pnpm 与 Vitest，接入 ESLint、Husky 和 commitlint，补充 GitHub Actions 测试与发布工作流，并调整 DSH 版本范围与 npm 包内容。
+
+This release adds no new capabilities to the `niu` tool. It focuses on engineering and release workflows: moving to pnpm and Vitest, adopting ESLint, Husky, and commitlint, adding GitHub Actions test and release workflows, and refining the DSH version range and npm package contents.
+
+- **工程化与测试 / Engineering and testing**: 使用 pnpm 管理依赖与脚本；用 Vitest 替换 `node:test`；接入 ESLint、Husky 与 commitlint，并通过 GitHub Actions 在 Windows 上运行测试与发布流程。
+- **Engineering and testing**: Uses pnpm for dependencies and scripts, replaces `node:test` with Vitest, adopts ESLint, Husky, and commitlint, and runs the test and release workflows on Windows through GitHub Actions.
+- **兼容与发布 / Compatibility and packaging**: DSH 引擎范围调整为 `>=0.3.0-rc.1 <=0.4.0`；精简 npm 发布包，仅保留运行时 `dist`、内置运行时与元数据文件。
+- **Compatibility and packaging**: Adjusts the DSH engine range to `>=0.3.0-rc.1 <=0.4.0` and trims the npm package to the runtime `dist`, bundled runtime, and metadata files.
+
+---
+
+### Documentation
+
+- document development requirements and commands ([b3c50e9](https://github.com/yangxu52/dsh-niu-shell/commit/b3c50e9fdfc5ed88ac93c01923d63b00b985ac51))
+- regenerate changelog with bilingual summary ([42d7909](https://github.com/yangxu52/dsh-niu-shell/commit/42d79098d2a596488adb766213c07d08cf0dd8e7))
+
+### Miscellaneous Chores
+
+- template changelog highlight placeholders ([dcddb7e](https://github.com/yangxu52/dsh-niu-shell/commit/dcddb7e1851e3def405426dd9bd1ac35a2bcde52))
+- refine DSH version range and package metadata ([26c9950](https://github.com/yangxu52/dsh-niu-shell/commit/26c9950a34f7f693c703c9e76563fd31da4942c4))
+- set up pnpm, lint, hooks, and release workflow ([ed72f1f](https://github.com/yangxu52/dsh-niu-shell/commit/ed72f1f7519bc590fb082a44313d617c7f2eb3aa))
+
+### Tests
+
+- migrate from node:test to Vitest ([c3c8d58](https://github.com/yangxu52/dsh-niu-shell/commit/c3c8d581929ecd23e99ed5118f98c223fa756287))
+
 ## 0.1.0 (2026-12-16)
 
 **更新重点 Highlight**
