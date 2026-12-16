@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 import { test } from 'vitest'
-import { createTreeTerminator, runTaskkill } from '@/process/terminate-tree.js'
+import { createTreeTerminator, defaultTaskkillPath, runTaskkill } from '@/process/terminate-tree.js'
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -34,6 +35,7 @@ test('createTreeTerminator runs taskkill once on win32, keeps the first reason a
     assert.equal(terminator.killReason(), 'timed out after 20ms')
     assert.deepEqual(events, ['taskkill:4242', 'child.kill:SIGKILL'])
     await delay(45)
+    assert.deepEqual(events, ['taskkill:4242', 'child.kill:SIGKILL', 'child.kill:SIGKILL'])
     assert.equal(graceCalls, 1)
     terminator.dispose()
   } finally {
@@ -76,4 +78,46 @@ test('runTaskkill calls the fallback when the PID cannot be killed', { timeout: 
     runTaskkill(99999999, () => resolve(true))
   })
   assert.equal(fellBack, true)
+})
+
+test('grace expiry attempts a final kill and destroys both streams before onGrace', async () => {
+  const events: string[] = []
+  const terminator = createTreeTerminator({
+    child: {
+      pid: 7,
+      kill: (signal) => {
+        events.push(`kill:${String(signal)}`)
+        return true
+      },
+      stdout: { destroy: () => events.push('destroy:stdout') },
+      stderr: { destroy: () => events.push('destroy:stderr') },
+    },
+    graceMs: 5,
+    onGrace: () => {
+      events.push('grace')
+    },
+    platform: 'linux',
+  })
+  try {
+    terminator.kill('stopped')
+    await delay(30)
+    assert.deepEqual(events, ['kill:SIGKILL', 'kill:SIGKILL', 'destroy:stdout', 'destroy:stderr', 'grace'])
+  } finally {
+    terminator.dispose()
+  }
+})
+
+test('defaultTaskkillPath resolves taskkill.exe under the Windows system root only when it exists', () => {
+  assert.equal(
+    defaultTaskkillPath({ SystemRoot: 'C:\\Windows' }, () => true),
+    join('C:\\Windows', 'System32', 'taskkill.exe')
+  )
+  assert.equal(
+    defaultTaskkillPath({ SystemRoot: 'C:\\Windows' }, () => false),
+    undefined
+  )
+  assert.equal(
+    defaultTaskkillPath({}, () => true),
+    undefined
+  )
 })
