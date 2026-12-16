@@ -2,10 +2,13 @@ import { MAX_COMMAND_CHARS } from './process/command-line.js'
 
 export const TOOL_NAME = 'niu'
 
+const SHELL_CHOICE =
+  'On this Windows host, niu is the default shell tool for bash-like command-line work: pipelines, loops, scripts, Unix tools, git, builds and tests. ' +
+  'Use pwsh only when the task specifically needs PowerShell (.NET, registry, services, CIM/WMI, remoting); do not choose pwsh merely to launch git, node, pnpm, rg, or a POSIX script.'
+
 export const DESCRIPTION =
   'Execute a bash command with niu, a native Windows GNU Bash 5.3 runtime without a PTY. ' +
-  'On this Windows host, niu is the default shell tool for bash-like command-line work: pipelines, loops, scripts, Unix tools, git, builds and tests. ' +
-  'Use pwsh only for PowerShell-specific tasks. Each call is a fresh process in the session working directory: ' +
+  `${SHELL_CHOICE} Each call is a fresh process in the session working directory: ` +
   'cd, export and shell functions do not persist, and rc files or plugins do not load — pass workdir instead of cd. ' +
   'Returns stdout and stderr; long output is truncated to its tail, and the complete output is saved to a reported file up to the spill limit (a capped spill is reported as a saved prefix, not the full output). ' +
   'Non-zero exits are reported as `[exit code: N]` results, not tool errors. ' +
@@ -19,7 +22,7 @@ export const DESCRIPTION =
 
 export const PROMPT_SECTION = [
   '## Shell choice (niu)',
-  'On this Windows host, use `niu` as the default shell tool. Use it for bash syntax, pipes, loops, scripts, Unix tooling, git, builds, tests, and other command-line work that does not specifically require PowerShell. Call `pwsh` only when the task needs PowerShell itself (.NET, registry, services, CIM/WMI, remoting); do not choose `pwsh` merely to launch git, node, pnpm, rg, or a POSIX script.',
+  SHELL_CHOICE,
   'Pass the whole script as `command`; do not wrap it in `bash -lc`. Each call starts a fresh process, so pass `workdir` instead of relying on `cd` to persist.',
 ].join('\n')
 

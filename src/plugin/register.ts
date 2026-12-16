@@ -52,7 +52,7 @@ export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}): void
     warn(`niu: runtime unavailable: ${failure?.detail ?? 'unknown error'}`)
   }
 
-  const sectionText = runtime !== undefined ? (config.promptGuidance === false ? '' : PROMPT_SECTION) : UNAVAILABLE_SECTION
+  const sectionText = config.promptGuidance === false ? '' : runtime !== undefined ? PROMPT_SECTION : UNAVAILABLE_SECTION
   if (sectionText !== '') {
     ctx.systemPrompt.section({
       name: 'tool:niu',

@@ -103,7 +103,7 @@ test('applyNiu registers niu, adds the preference section and disposes the tool 
     assert.equal(fake.sections[0]?.order, 1005)
     assert.equal(fake.sections[0]?.interpolate, false)
     assert.match(String(fake.sections[0]?.text), /Shell choice \(niu\)/)
-    assert.match(String(fake.sections[0]?.text), /use `niu` as the default shell tool/)
+    assert.match(String(fake.sections[0]?.text), /niu is the default shell tool/)
     assert.match(definition.description, /niu is the default shell tool/)
     assert.ok(
       fake.logs.some((line) => line.startsWith('info:niu: using config runtime at ') && line.includes(executable)),
@@ -136,6 +136,59 @@ test('applyNiu registers niu, adds the preference section and disposes the tool 
     assert.equal(fake.tools.size, 0)
   } finally {
     fake.dispose()
+    removeTempDir(root)
+  }
+})
+
+test('tool description and prompt section agree on the default-shell wording', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const fake = makeFakeContext(root)
+  try {
+    const executable = join(root, 'niu.exe')
+    writeFileSync(executable, 'MZ')
+    applyNiu(fake.ctx, { runtimePath: executable })
+    const definition = await waitForTool(fake, 'niu')
+    const wording =
+      'On this Windows host, niu is the default shell tool for bash-like command-line work: pipelines, loops, scripts, Unix tools, git, builds and tests.'
+    assert.ok(definition.description.includes(wording), definition.description)
+    assert.ok(String(fake.sections[0]?.text).includes(wording), String(fake.sections[0]?.text))
+    fake.dispose()
+    assert.equal(fake.tools.size, 0)
+  } finally {
+    fake.dispose()
+    removeTempDir(root)
+  }
+})
+
+test('promptGuidance=false suppresses every prompt section', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  try {
+    const ready = makeFakeContext(root)
+    try {
+      const executable = join(root, 'niu.exe')
+      writeFileSync(executable, 'MZ')
+      applyNiu(ready.ctx, { runtimePath: executable, promptGuidance: false })
+      const definition = await waitForTool(ready, 'niu')
+      assert.match(definition.description, /niu is the default shell tool/)
+      assert.equal(ready.sections.length, 0)
+      ready.dispose()
+      assert.equal(ready.tools.size, 0)
+    } finally {
+      ready.dispose()
+    }
+
+    const missing = makeFakeContext(root)
+    try {
+      applyNiu(missing.ctx, { runtimePath: join(root, 'missing-dir', 'niu.exe'), promptGuidance: false })
+      const definition = await waitForTool(missing, 'niu')
+      assert.match(definition.description, /Unavailable: the niu runtime could not be located/)
+      assert.equal(missing.sections.length, 0)
+      missing.dispose()
+      assert.equal(missing.tools.size, 0)
+    } finally {
+      missing.dispose()
+    }
+  } finally {
     removeTempDir(root)
   }
 })
