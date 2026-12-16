@@ -2,39 +2,38 @@
   "name": "dsh-niu-shell",
   "version": "0.1.0",
   "description": "A niu tool for DeepSeek Harness on Windows: runs bash commands through a bundled Niubash runtime.",
-  "license": "Apache-2.0",
-  "author": "yangxu52",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "niu",
+    "niubash",
+    "bash",
+    "windows",
+    "shell"
+  ],
+  "homepage": "https://github.com/yangxu52/dsh-niu-shell#readme",
+  "bugs": {
+    "url": "https://github.com/yangxu52/dsh-niu-shell/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/yangxu52/dsh-niu-shell.git"
   },
-  "bugs": {
-    "url": "https://github.com/yangxu52/dsh-niu-shell/issues"
-  },
-  "homepage": "https://github.com/yangxu52/dsh-niu-shell#readme",
+  "license": "Apache-2.0",
+  "author": "yangxu52",
   "type": "module",
-  "os": [
-    "win32"
-  ],
-  "cpu": [
-    "x64"
-  ],
   "exports": {
     ".": "./dist/index.js",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg",
-    "./package.json": "./package.json"
+    "./icon": "./icon.svg"
   },
   "files": [
     "dist",
     "vendor/niu",
     "cordis.patch.yml",
-    "locale",
-    "icon.svg",
-    "docs/DETAIL.md",
-    "README.md",
-    "CHANGELOG.md",
-    "LICENSE"
+    "locale/*.json",
+    "icon.svg"
   ],
   "scripts": {
     "clean": "node scripts/clean.mjs",
@@ -50,20 +49,16 @@
     "prepublishOnly": "pnpm test",
     "prepare": "husky"
   },
-  "keywords": [
-    "deepseek-harness",
-    "dsh",
-    "dsh-plugin",
-    "niu",
-    "niubash",
-    "bash",
-    "windows",
-    "shell"
-  ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": "^0.3.0-rc.2"
+    "dsh": ">=0.3.0-rc.1 <=0.4.0"
   },
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
   "packageManager": "pnpm@12.26.0",
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.2.0",

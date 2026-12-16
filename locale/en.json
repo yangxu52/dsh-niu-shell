@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Niu bash for Windows",
-    "description": "Adds a niu tool that runs bash commands on Windows through a bundled Niubash runtime, alongside the built-in pwsh tool. Supports background jobs, timeout promotion, output truncation with spill files, and the host sandbox policy.",
-    "detail": "docs/DETAIL.md"
+    "description": "Adds a niu tool that runs bash commands on Windows through a bundled Niubash runtime, alongside the built-in pwsh tool. Supports background jobs, timeout promotion, output truncation with spill files, and the host sandbox policy."
   }
 }

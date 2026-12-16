@@ -2,7 +2,7 @@
 
 为 DeepSeek Harness（DSH）提供 Windows x64 上的 `niu` 工具。命令由随包内置的 [Niubash](https://unixwin.dev)（GNU Bash 5.3，Windows 原生实现，无 MSYS 层）执行，与内置 `pwsh` 工具并存。
 
-适用版本：DSH `^0.3.0-rc.2`（已在 `0.3.0-rc.2` 上验证），Windows x64。插件不修改 DSH 安装目录，仅通过 profile 的 bundle 机制挂载。
+适用版本：DSH `>=0.3.0-rc.1 <=0.4.0`（已在 `0.3.0-rc.2` 上验证），Windows x64。插件不修改 DSH 安装目录，仅通过 profile 的 bundle 机制挂载。
 
 ## 安装
 
