@@ -1,6 +1,6 @@
 {
   "name": "dsh-niu-shell",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "A niu tool for DeepSeek Harness on Windows: runs bash commands through a bundled Niubash runtime.",
   "keywords": [
     "deepseek-harness",

@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.2.0](https://github.com/yangxu52/dsh-niu-shell/compare/v0.1.1...v0.2.0) (2026-12-16)
+
+**更新重点 Highlight**
+
+本版本不改变工具名与主要参数契约，重点完成执行可靠性加固：强化 `niu` 作为默认 shell 工具的提示词，修正超时、取消与进程树终止语义，收紧后台任务与沙箱审批边界，修正输出 spill 与 UTF-8 解码，并补充真实 jobs registry 集成测试和双轮评审修复。
+
+This release keeps the tool name and main argument contract unchanged and focuses on execution hardening: stronger guidance for using `niu` as the default shell tool, corrected timeout, cancellation and process-tree termination semantics, tighter background-job and sandbox-approval boundaries, accurate spill and UTF-8 output handling, real jobs-registry integration tests, and fixes from two review rounds.
+
+- **命令执行与输出 / Execution and output**: 关闭后台时超时不再转入后台；取消等待受宿主定时器上限约束，清理失败记录 warning，终止宽限期满再次强杀并销毁输出流；spill 达上限时标记为部分前缀，跨读取边界的 UTF-8 字符保持完整，未知退出状态不再显示成功状态；启动错误交由宿主分类为工具错误。
+- **Execution and output**: Timeouts no longer promote to background jobs when background execution is disabled; post-abort waits respect the host timer limit, cleanup failures are logged as warnings, and grace expiry forces a second kill and destroys output streams; capped spills are reported as partial prefixes, UTF-8 sequences stay intact across reads, unknown exit status no longer appears successful, and startup failures are classified as tool errors through the host contract.
+- **沙箱、后台与生命周期 / Sandbox, jobs and lifecycle**: 升级参数在未广告组合与空白 justification 下被正确拒绝；超时转后台结果保留沙箱拒绝提示；工具注册遵循 LOADING 到 ACTIVE 的生命周期，注册失败回滚，依赖方向恢复为 tool 指向 jobs/sandbox；占位工具与正常工具保持相同参数面与呈现。
+- **Sandbox, jobs and lifecycle**: Escalation fields are rejected when unadvertised and blank justifications are validated; promoted results keep sandbox denial notes; tool registration follows the LOADING-to-ACTIVE lifecycle with rollback on registration failure, dependency direction is restored to tool → jobs/sandbox, and the unavailable-runtime tool keeps the same parameters and presentation as the ready tool.
+
+---
+
+### Features
+
+- strengthen niu shell guidance ([8f470e4](https://github.com/yangxu52/dsh-niu-shell/commit/8f470e42739350d54caf873661ee5ba5da7352b0))
+
+### Bug Fixes
+
+- align unavailable tool parameters and presentation ([ec7e8a8](https://github.com/yangxu52/dsh-niu-shell/commit/ec7e8a85a2e5c77a129131d52bdb70f69c81634a))
+- bound timer settings and validate cross-field config limits ([18b0709](https://github.com/yangxu52/dsh-niu-shell/commit/18b07097db433e7a83bfea881fe6d87aea110915))
+- carry sandbox notes into promoted job results ([291b925](https://github.com/yangxu52/dsh-niu-shell/commit/291b925cb0dcf7370d3e4320f73e89abed37087f))
+- classify job outcomes from the recorded exit status ([82fb53c](https://github.com/yangxu52/dsh-niu-shell/commit/82fb53c74b74fe41c5f4cebd1dcf6dd04d34f999))
+- classify startup errors and bound abort cleanup ([87edd78](https://github.com/yangxu52/dsh-niu-shell/commit/87edd788f3ca45e2a24aa7567c2b90e0a68e588f))
+- classify unadvertised argument errors as tool argument errors ([14d1f34](https://github.com/yangxu52/dsh-niu-shell/commit/14d1f343c38e3a6e37742a5e6b46bb2aff68f403))
+- disable timeout promotion when background execution is disabled ([69e35b3](https://github.com/yangxu52/dsh-niu-shell/commit/69e35b3f8a540e780108b9ce9e2bdf1bd9578fa1))
+- harden abort cleanup, escalation validation and running-job output ([3566445](https://github.com/yangxu52/dsh-niu-shell/commit/3566445e23d58ce31ccc658c848016fe650a3122))
+- harden tree termination and grace cleanup ([f27735c](https://github.com/yangxu52/dsh-niu-shell/commit/f27735c5d7d69b9e07fa3e998d2a0afd39019537))
+- keep split UTF-8 sequences intact across reads ([ae8d119](https://github.com/yangxu52/dsh-niu-shell/commit/ae8d1197aea08bbd5fc58f912930ec268d199a92))
+- make tool registration follow the fiber lifecycle ([a7c1c81](https://github.com/yangxu52/dsh-niu-shell/commit/a7c1c8134fff3caf642099fa9be047956fe99fd2))
+- preserve the ABORTED code on cancelled tool calls ([5b87dd9](https://github.com/yangxu52/dsh-niu-shell/commit/5b87dd9b0f436fcba437df8ff76346b6da531889))
+- remove partial spill files after write failures ([bdb6170](https://github.com/yangxu52/dsh-niu-shell/commit/bdb6170771e29185e876a89aa327bd446e55a94c))
+- report capped spills as partial output ([1a68f52](https://github.com/yangxu52/dsh-niu-shell/commit/1a68f52c9ebc8b75ceb793c8bbf720dcc4de289a))
+- report unknown exit status without a success pill ([9b8041c](https://github.com/yangxu52/dsh-niu-shell/commit/9b8041c88862a4fdc3400a093aed7fd93983b4b8))
+- unify shell guidance and honor promptGuidance everywhere ([59be412](https://github.com/yangxu52/dsh-niu-shell/commit/59be412ed37eef973e11649d4a8752947e0eab45))
+
+### Documentation
+
+- add architecture overview ([71aa0c1](https://github.com/yangxu52/dsh-niu-shell/commit/71aa0c1b77c43dc889a1003f22042413d6b62ca6))
+- align README and architecture with the hardened behavior ([2a7d623](https://github.com/yangxu52/dsh-niu-shell/commit/2a7d623d09ebdc333f5a41de4f9e19cd8e9386d7))
+
+### Code Refactoring
+
+- derive configuration defaults from a single field table ([f6c4637](https://github.com/yangxu52/dsh-niu-shell/commit/f6c4637cc3c9732576c1ac47b17f5b96aa48f2d7))
+- restore tool to jobs and sandbox dependency direction ([de0e6b2](https://github.com/yangxu52/dsh-niu-shell/commit/de0e6b23ad3776f07917018b7d68ec4843c300a4))
+- tighten result, sandbox helper and process types ([137a574](https://github.com/yangxu52/dsh-niu-shell/commit/137a5742c55219e61f76f581b4dbbf7ca2566549))
+
+### Tests
+
+- cover tool definitions, real job registry and runtime edge cases ([fd01ff3](https://github.com/yangxu52/dsh-niu-shell/commit/fd01ff3a822c237007ec060e8d55204f7e98ed35))
+
 ## [0.1.1](https://github.com/yangxu52/dsh-niu-shell/compare/v0.1.0...v0.1.1) (2026-12-16)
 
 **更新重点 Highlight**
