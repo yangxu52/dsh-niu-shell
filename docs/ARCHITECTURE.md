@@ -58,7 +58,7 @@
 - `package.json` 声明 `os: ["win32"]`、`cpu: ["x64"]`；插件 `apply` 检查 `process.platform === 'win32'`，其他平台不注册工具与提示段。
 - 通过 profile 的 bundle 机制安装；`cordis.patch.yml` 插入插件行 `{ id: niu, name: 'dsh-niu-shell', config: {} }`。
 - DSH 调用接口为 `inject = ['tools', 'systemPrompt', 'workingDirectory']`；`jobs`、`sandbox`、`sandboxPolicy`、`shellEnv` 与 `approval` 通过 `ctx.get(...)` 读取，并在可用时通过 `ctx.inject(...)` 触发能力刷新。
-- peerDependencies 为 optional；类型检查与测试所需的 `@deepseek-ai/*` 版本固定在 devDependencies，并随宿主共享模块实例。
+- `peerDependencies` 列出宿主包；`peerDependenciesMeta` 将 `cordis`、`dsh-sandbox`、`dsh-tools`、`dsh-shell`、`schemastery` 标为 optional，`dsh-llm` 与 `dsh-subprocess` 未标 optional；运行时仍静态导入 `dsh-llm`、`dsh-tools`、`dsh-subprocess`、`dsh-shell`（`parseExitStatus`）与 `schemastery`，这些包由 DSH 宿主提供。类型检查与测试所需的 `@deepseek-ai/*` 版本固定在 devDependencies，并随宿主共享模块实例。
 
 ## 5. 运行时
 
@@ -113,7 +113,7 @@ payload 由 `scripts/vendor-payload.mjs` 从本地解包好的 niu 1.5.7 发行�
 
 `runtimePath` 无效或内置 payload 校验、物化失败时，插件注册与正常工具参数 schema、`presentCall` 与 `presentResult` 一致的错误占位工具。每次调用返回包含已检查路径与恢复步骤的错误。若未禁用 `promptGuidance`，对应的提示段不再推荐 `niu`，改为建议使用 `pwsh`。错误与日志使用英文，错误消息可包含运行时来源、路径与失败原因。
 
-注册生命周期跟随 Cordis fiber：LOADING 阶段同步注册当时可构建的基线工具（含当前可得的 jobs 能力与占位 runtime 信息，但不含 sandbox 升级参数）；进入 ACTIVE 后异步加载 sandbox helpers 并升级工具定义。每次刷新带 revision 标记，异步加载完成时若已过期则丢弃；`jobs`、`sandbox`、`sandboxPolicy` 服务的装卸会触发重新注册；新工具注册失败时恢复上一份定义；插件释放后迟到的刷新不再注册。sandbox helpers 加载失败或缺少导出时降级为不含 escalation 参数的工具。
+注册生命周期跟随 Cordis fiber：LOADING 阶段同步注册当时可构建的基线工具（含当前可得的 jobs 能力与占位 runtime 信息，但不含 sandbox 升级参数）；`apply` 末尾即发起 sandbox helpers 的异步加载，但只有 fiber 进入 ACTIVE 后才安装升级后的定义（加载先完成则等待 ACTIVE 到达时安装）。每次刷新带 revision 标记，异步加载完成时若已过期则丢弃；`jobs`、`sandbox`、`sandboxPolicy` 服务的装卸会触发重新注册；新工具注册失败时恢复上一份定义；插件释放后迟到的刷新不再注册。sandbox helpers 加载失败或缺少导出时降级为不含 escalation 参数的工具。
 
 ## 6. 工具契约
 
@@ -185,7 +185,7 @@ spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-s
 - `enableRunInBackground !== false`、`promoteOnTimeout=true` 且存在 jobs 服务时：前台命令从启动起作为 job 执行；计时器到期后返回 `promoted` 结果，命令继续运行，之后可通过 `job_output` 读取、通过 `job_kill` 终止。任务结束后清理 registry 记录。
 - Windows 上进程树终止使用绝对路径 `%SystemRoot%\System32\taskkill.exe /F /T /PID <pid>`（从 `SystemRoot`/`windir` 解析，仅当该文件存在时使用；不经过 PATH 或 shell 查找）。`taskkill` 无法启动、退出码非 0 或路径不可用时回退到 `child.kill('SIGKILL')`。
 - 终止后的宽限时间由 `terminateGraceMs` 控制；到期时再次尝试 `child.kill('SIGKILL')`、销毁 stdout/stderr 流并强制结算，避免孙进程占用管道导致永久等待。
-- `exec.signal` abort 时终止进程树，记录 `aborted=true`，并抛出 `HarnessError`（消息 `tool call aborted`，code `ABORTED`，name `AbortError`），不返回成功结果。`spawn` 前、等待 job 时与命令结束后均检查 abort 状态。取消后的等待有界：`terminateGraceMs + 1000` 毫秒，不因 job registry 未及时结算而无限等待。
+- `exec.signal` abort 时终止进程树，记录 `aborted=true`，并抛出 `HarnessError`（消息 `tool call aborted`，code `ABORTED`，name `AbortError`），不返回成功结果。`spawn` 前、等待 job 返回后与命令结束后均检查 abort 状态；等待返回后才到达的 abort 同样停止并清理 job 后抛出 `ABORTED`。取消后的等待有界：`min(terminateGraceMs + 1000, 2147483647)` 毫秒，不因 job registry 未及时结算而无限等待；清理失败时记录 warning，不掩盖 `ABORTED`。
 - `spawn` 失败时分类为工具错误：命令行超长（ENAMETOOLONG/E2BIG 等）给出缩短命令或改为脚本文件的指引；其余启动失败委托宿主 `subprocessSpawnFailure` 给出包含可执行路径与 errno 的错误，不进入无限等待。
 
 ### 6.8 工作目录
@@ -211,9 +211,9 @@ spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-s
 
 - 组合中存在 `jobs` 服务且 `enableRunInBackground !== false` 时，`run_in_background: true` 立即创建 job 并返回 `{ kind: 'background', jobId, cwd }`。
 - 超时转后台还需 `promoteOnTimeout=true`：前台命令同样作为 job 启动并等待；超时返回 `{ kind: 'promoted', jobId, cwd, timeoutMs, output }`，命令继续运行，可通过 `job_output` 与 `job_kill` 操作。
-- job 记录使用 `kind: 'niu'`，`label` 为命令文本，携带 `toolCall`（`callId`、`rootCallId`）与可用的 `owner`（`exec.agent.id`）。输出流实现 `readFrom` 读取接口，`run` 返回 `{ cancel(reason), done() }`。取消时将停止原因传递给进程终止逻辑；取消后的停止等待上限为 `terminateGraceMs + 1000` 毫秒。
+- job 记录使用 `kind: 'niu'`，`label` 为命令文本，携带 `toolCall`（`callId`、`rootCallId`）与可用的 `owner`（`exec.agent.id`）。输出流实现 `readFrom` 读取接口，`run` 返回 `{ cancel(reason), done() }`。取消时将停止原因传递给进程终止逻辑；取消后的停止等待上限为 `min(terminateGraceMs + 1000, 2147483647)` 毫秒。
 - job 结算分类：取消请求发生在进程仍在运行时由人工停止主导，状态为 `killed`；进程已退出后迟到的取消不覆盖已记录的结果。其余情况有 `exitCode`（含非零退出码）时为 `completed` 并携带 `exitCode`，被信号终止时为 `failed` 并说明 `signal`，既无退出码也无信号时为 `failed` 并报告 `process ended without an exit status`，不会用退出码 0 冒充成功。被取消的非前台调用在等待结束时抛出 `ABORTED`。
-- 后台输出读取沿用内存尾部窗口：`readFrom` 返回的 `lossy` 触发 `[some output was dropped from memory; full output: <path>]`；spill 达到上限时只设置 `spillTruncated: true`，不向 `dsh-jobs` 提供 `spillPath`。超时转后台的 `output` 同时携带根据运行期间 stderr 已观测到的拒绝签名生成的沙箱标记与升级提示（runner 失败只能等进程退出后分类）。
+- 后台输出读取沿用内存尾部窗口：`readFrom` 的 `lossy` 为真时，超时转后台结果渲染 `[some output was dropped from memory; output saved so far: <path> (may be incomplete when the job ends)]`；尚无可用路径时渲染 `[some output was dropped from memory; no complete output file is available]`，不再承诺 `full output`。spill 达到上限时后端只返回 `spillTruncated: true` 而不提供 `spillPath`；`dsh-jobs-local` 的 pump 只读取 `text/nextOffset/lossy/spillPath`，不转发 `spillTruncated`，因此 `JobView.output.spillPaths` 不会包含仅保存前缀的文件，后续 `job_output` 无法报告其路径。超时转后台的 `output` 同时携带根据运行期间 stderr 已观测到的拒绝签名生成的沙箱标记与升级提示（runner 失败只能等进程退出后分类）。
 - 组合中不存在 jobs 服务或 `enableRunInBackground: false` 时，schema 不包含 `run_in_background`，超时直接终止进程树（不转后台）；插件不提供替代后台机制。
 
 ## 9. 配置
@@ -359,8 +359,8 @@ scripts：
 - `process/workdir`：目录校验、相对路径解析，以及 `executeNiu` 通过 `workingDirectory.ensure` 获取会话 cwd / 回退 `process.cwd()`。
 - `process/launch` 与 `process/terminate-tree`：退出码、spawn 失败、超时终止、abort、绝对路径 `taskkill`、宽限到期再次强杀并销毁流。
 - `tool/params`、`tool/render`、`tool/define`、`tool/execute`：参数约束、能力相关的参数广告（后台/转后台/升级）、占位工具同一参数面与调用/结果呈现、全部输出标记（含上限 spill 提示）、未知退出状态不显示成功退出码、超长 argv 拒绝为参数错误、超时默认值与上限钳制、缺少 jobs 时拒绝后台、registry 拒绝时回退前台、启动错误分类与取消错误 `ABORTED`。
-- `sandbox`：策略解析、升级审批与未广告字段/配对校验归类、缺失 sandbox 时 fail-closed、拒绝与 runner 失败分类、运行中拒绝签名事实，以及真实 `@deepseek-ai/dsh-sandbox` helper 的批准、拒绝、取消、不可用与预中止路径。
-- `jobs`：前台完成、超时转后台、后台 job 输出偏移、取消传播、记录清理、`killed`/`completed`/`failed` 分类与迟到取消、promoted 结果的沙箱提示与升级提示。
+- `sandbox`：策略解析、升级审批与未广告字段/配对校验归类（含空白 justification 拒绝）、缺失 sandbox 时 fail-closed、拒绝与 runner 失败分类、运行中拒绝签名事实，以及真实 `@deepseek-ai/dsh-sandbox` helper 的批准、拒绝、取消、不可用与预中止路径。
+- `jobs`：前台完成、超时转后台、后台 job 输出偏移、取消传播、记录清理、`killed`/`completed`/`failed` 分类与迟到取消、终止等待上限钳制、清理失败警告、`registry.wait` 返回后到达 abort 的停止与拒绝、promoted 结果的沙箱提示与升级提示。
 - `register`：工具与提示段注册、LOADING 基线到 ACTIVE 升级、陈旧 helper 加载取消、jobs/sandbox 服务装卸重注册、注册失败回滚、dispose 阻止迟到注册、helper 加载失败降级、占位工具参数面与呈现一致、`promptGuidance=false` 全抑制。
 - `config` / `config-defaults`：默认值单一来源一致性、数值边界与交叉校验。
 - `layering`：`jobs/*`、`sandbox/*` 不反向导入 `tool/*`、`prompt.ts`、`plugin/*`。
@@ -376,7 +376,7 @@ scripts：
 - 超过 1 MB 输出的 `truncated` 与完整 spill，以及受 `outputSpillBytes` 上限截断的部分 spill；
 - 后台任务、超时转后台与 job 取消。
 
-`test/integration/jobs-registry.test.ts` 使用真实 `@deepseek-ai/dsh-jobs-local` registry 与真实 `niu.exe` 覆盖：前台超时升级为后台 job 并泵送输出至完成、后台输出泵送与 `spillPaths`、运行中 job 取消结算为 `killed`、已完成后迟到取消保持 `completed`、前台超时内完成清理内部记录、owned job 的会话可见性与 `JOB_FOREIGN_SESSION` fence。
+`test/integration/jobs-registry.test.ts` 使用真实 `@deepseek-ai/dsh-jobs-local` registry 与真实 `niu.exe` 覆盖：前台超时升级为后台 job 并泵送输出至完成、后台输出泵送与 `spillPaths`、运行中 job 取消结算为 `killed`、已完成后迟到取消保持 `completed`、前台超时内完成清理内部记录、owned job 的会话可见性与 `JOB_FOREIGN_SESSION` fence，以及默认与最大 `terminateGraceMs` 下 abort 后无残留记录且无清理警告。
 
 说明：`test/integration/tool.test.ts` 中 jobs 相关场景仍注入测试辅助 `FakeJobs`；真实 registry 集成由 `test/integration/jobs-registry.test.ts` 独立覆盖。
 
@@ -388,7 +388,7 @@ scripts：
 - `pnpm pack --dry-run` 的文件列表符合第 12.2 节的发布包范围。
 - 代码中不存在 shell 拼接、`cmd /c`、`exec` 字符串、不受控的 PATH 查找、skill 残留、旧配置键名与对 DSH 安装目录的修改。
 
-当前测试统计：设置 `DSH_NIU_IT=1` 后 28 个测试文件、152 项全部通过；默认运行（未设置 `DSH_NIU_IT`）时 26 个测试文件通过、2 个跳过，134 项通过、18 项集成用例跳过（`test/integration/tool.test.ts` 12 项、`test/integration/jobs-registry.test.ts` 6 项）。
+当前测试统计：设置 `DSH_NIU_IT=1` 后 28 个测试文件、157 项全部通过；默认运行（未设置 `DSH_NIU_IT`）时 26 个测试文件通过、2 个跳过，138 项通过、19 项集成用例跳过（`test/integration/tool.test.ts` 12 项、`test/integration/jobs-registry.test.ts` 7 项）。
 
 ### 12.4 CI 与发布流程
 

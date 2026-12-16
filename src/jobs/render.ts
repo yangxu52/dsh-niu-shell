@@ -14,7 +14,11 @@ export function ringDelta(chunks: readonly { readonly channel?: string; readonly
 export function renderJobRead(delta: string, lossy: boolean, spillPaths: readonly string[], notes: readonly string[] = []): string {
   const notices: string[] = []
   if (lossy) {
-    notices.push(`[some output was dropped from memory; full output: ${spillPaths.length > 0 ? spillPaths.join(', ') : '(unavailable)'}]`)
+    notices.push(
+      spillPaths.length > 0
+        ? `[some output was dropped from memory; output saved so far: ${spillPaths.join(', ')} (may be incomplete when the job ends)]`
+        : '[some output was dropped from memory; no complete output file is available]'
+    )
   }
   notices.push(...notes)
   if (notices.length === 0) return delta

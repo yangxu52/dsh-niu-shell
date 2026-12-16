@@ -68,7 +68,7 @@ niu: using bundled runtime at C:\Users\<user>\AppData\Local\dsh-niu-shell\runtim
 | `maxTimeoutMs`          | `600000`   | 单次调用 `timeoutMs` 参数的上限                                                                             |
 | `outputTailBytes`       | `64000`    | 每个输出流在内存中保留的尾部字节数                                                                          |
 | `outputSpillBytes`      | `67108864` | 每个输出流 spill 临时文件的大小上限（64 MiB）                                                               |
-| `terminateGraceMs`      | `3000`     | 终止进程树后的宽限期与管道排空时间                                                                          |
+| `terminateGraceMs`      | `3000`     | 终止进程树后的宽限期；到期再次强杀并销毁输出流                                                              |
 | `enableRunInBackground` | `true`     | 当环境存在 jobs 服务时，启用 `run_in_background` 参数                                                       |
 | `promoteOnTimeout`      | `true`     | `enableRunInBackground` 为真且 jobs 可用时，前台超时自动转入后台继续运行；设为 `false` 时直接终止进程树     |
 | `promptGuidance`        | `true`     | 向 Agent 注入默认使用 `niu` 执行 Bash 类任务的提示段；设为 `false` 时完全不注入（包括运行时不可用提示段）   |
@@ -79,15 +79,15 @@ niu: using bundled runtime at C:\Users\<user>\AppData\Local\dsh-niu-shell\runtim
 
 ### 调用参数
 
-| 参数                  | 类型    | 必填     | 说明                                                                                                                        |
-| --------------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `description`         | string  | 是       | 动作说明（建议 5–10 词），用于工具卡片与后台任务标签                                                                        |
-| `command`             | string  | 是       | Bash 命令文本，上限 32000 字符；Windows 命令行总上限 32767 字符，沙箱包装会占用部分配额                                     |
-| `workdir`             | string  | 否       | 工作目录；相对路径按会话 cwd 解析，省略时使用会话 cwd                                                                       |
-| `timeoutMs`           | number  | 否       | 超时时间（毫秒），正整数；省略时使用 `defaultTimeoutMs`，超过 `maxTimeoutMs` 时取上限；超时后行为由 `promoteOnTimeout` 决定 |
-| `run_in_background`   | boolean | 否       | 仅 `enableRunInBackground` 为真且存在 jobs 服务时可用；立即返回 job id，不设超时                                            |
-| `sandbox_permissions` | string  | 否       | 仅宿主支持沙箱升级时可用；请求更宽权限模式需配合 `justification` 并经宿主审批                                               |
-| `justification`       | string  | 条件必填 | 与 `sandbox_permissions` 配合使用；请求更宽沙箱模式时必填，用于说明命令需要更高权限的理由                                   |
+| 参数                  | 类型    | 必填     | 说明                                                                                                                            |
+| --------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `description`         | string  | 是       | 动作说明（建议 5–10 词），用于工具卡片与后台任务标签                                                                            |
+| `command`             | string  | 是       | Bash 命令文本，上限 32000 字符；Windows 命令行总上限 32767 字符，沙箱包装会占用部分配额                                         |
+| `workdir`             | string  | 否       | 工作目录；相对路径按会话 cwd 解析，省略时使用会话 cwd                                                                           |
+| `timeoutMs`           | number  | 否       | 超时阈值（毫秒），正整数；有效超时 = min(`timeoutMs ?? defaultTimeoutMs`, `maxTimeoutMs`)；超时后行为由 `promoteOnTimeout` 决定 |
+| `run_in_background`   | boolean | 否       | 仅 `enableRunInBackground` 为真且存在 jobs 服务时可用；立即返回 job id，不设超时                                                |
+| `sandbox_permissions` | string  | 否       | 仅宿主支持沙箱升级时可用；请求更宽权限模式需配合 `justification` 并经宿主审批                                                   |
+| `justification`       | string  | 条件必填 | 与 `sandbox_permissions` 配合使用；请求更宽沙箱模式时必填，用于说明命令需要更高权限的理由                                       |
 
 ### 返回结果与输出格式
 
@@ -119,22 +119,23 @@ niu: using bundled runtime at C:\Users\<user>\AppData\Local\dsh-niu-shell\runtim
 
 > 非零退出码属于正常执行结果，不视为工具错误。
 
-后台 `job_output` 读取同样受内存尾部保留窗口限制：读取位置早于窗口时提示 `[some output was dropped from memory; full output: <path>]`。若 spill 因 `outputSpillBytes` 上限而截断，读取结果只报告 `spillTruncated: true` 而不报告 `spillPath`；超时转后台的结果还会根据运行期间已观测到的 stderr 附加沙箱拒绝标记与升级提示。
+后台输出由宿主 jobs registry 泵送：`readFrom` 仍受内存尾部保留窗口限制，spill 完整时 `dsh-jobs-local` 将文件路径记入 `JobView.output.spillPaths`，`job_output` 的提示由宿主工具格式化；若 spill 因 `outputSpillBytes` 上限而截断，后端只返回 `spillTruncated: true` 而不报告 `spillPath`，宿主 pump 不转发 `spillTruncated`，因此该前缀文件不会出现在 job view 中，后续 `job_output` 也无法给出其路径。超时转后台的结果若当时读取已 lossy，`output` 使用 `[some output was dropped from memory; output saved so far: <path> (may be incomplete when the job ends)]`（无可用路径时为 `[some output was dropped from memory; no complete output file is available]`），不承诺完整输出；结果还会根据运行期间已观测到的 stderr 附加沙箱拒绝标记与升级提示。
 
 ### 前台与后台行为
 
-- 存在 jobs 服务且 `enableRunInBackground` 为真时：
+- 前台调用（非后台模式）的有效超时为 `min(timeoutMs ?? defaultTimeoutMs, maxTimeoutMs)`；存在 jobs 服务且 `enableRunInBackground` 为真时：
   - `run_in_background: true` 立即返回 job ID，无超时限制
-  - `promoteOnTimeout: true`（默认）时，前台命令从启动起即纳入 job 管理，超时后继续运行，可通过 `job_output` 读取、`job_kill` 终止
+  - `promoteOnTimeout: true`（默认）时，前台命令从启动起即纳入 job 管理，到达有效超时后继续在后台运行，可通过 `job_output` 读取、`job_kill` 终止
+  - `promoteOnTimeout: false` 时，到达有效超时后终止整个进程树
 - 不存在 jobs 服务，或 `enableRunInBackground: false` 时：
-  - 超时直接终止整个进程树
+  - `promoteOnTimeout` 不生效，到达有效超时后直接终止整个进程树
   - 不提供 `run_in_background` 参数
   - 即使 `promoteOnTimeout` 为真，也不会超时转后台
 
 ### 终止与取消
 
 取消（abort）与超时终止在 Windows 上通过绝对路径 `%SystemRoot%\System32\taskkill.exe /F /T /PID <pid>` 终止整个进程树（仅当系统根已知且该文件存在时使用；命令启动失败、退出码非 0 或文件缺失时回退到 `child.kill()`）。
-`terminateGraceMs`（默认 3000ms）到期后再次尝试 `child.kill('SIGKILL')` 并销毁 stdio 管道，然后强制结算资源；取消后的等待上限为 `terminateGraceMs + 1000` 毫秒。终止后清理 jobs 记录；被取消的调用抛出带 `ABORTED` 错误码的 `AbortError`，不返回成功结果。
+`terminateGraceMs`（默认 3000ms）到期后再次尝试 `child.kill('SIGKILL')` 并销毁 stdio 管道，然后强制结算资源；取消后的等待上限为 `min(terminateGraceMs + 1000, 2147483647)` 毫秒（不超过宿主 deadline 上限）。终止后清理 jobs 记录，清理失败时记录 warning；被取消的调用抛出带 `ABORTED` 错误码的 `AbortError`，不返回成功结果。等待 job 返回后到达的 abort 也会停止 job 并抛出 `ABORTED`。
 
 ## 📦 运行时机制
 
@@ -159,7 +160,7 @@ npm 安装无法保留硬链接，因此包内以 manifest + blob 形式存储�
 - 首次激活执行一次校验与物化；同一卷使用硬链接，跨卷或不支持硬链接时复制（约 68 MB）
 - 解析过程不检查 PATH、环境变量、系统已安装的 Git Bash / WSL；这是有意的确定性设计：避免宿主环境漂移，只用显式配置或随包内置运行时
 - 运行时不可用时，插件注册错误占位工具（参数 schema、`presentCall` 与 `presentResult` 与正常工具一致）；若启用 `promptGuidance`，提示段改为建议使用 `pwsh`
-- 种子工具注册在 Cordis LOADING 阶段同步建立基线，进入 ACTIVE 后加载 sandbox helper 完成升级；`jobs`、`sandbox`、`sandboxPolicy` 服务装卸会触发重新注册，注册失败恢复上一份工具定义
+- 种子工具注册在 Cordis LOADING 阶段同步建立基线；`apply` 末尾即发起 sandbox helper 的异步加载，但只有 fiber 进入 ACTIVE 后才安装带升级参数的新定义（若加载先完成，则等到 ACTIVE 到达时再安装）；`jobs`、`sandbox`、`sandboxPolicy` 服务装卸会触发重新注册，注册失败恢复上一份工具定义
 
 ## 🔒 沙箱与权限审批
 

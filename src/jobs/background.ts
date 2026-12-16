@@ -1,5 +1,6 @@
 import type { JobId, JobOutcome, JobRegistry, JobView } from '@deepseek-ai/dsh-jobs'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { MAX_TIMER_MS } from '../config-defaults.js'
 import { toolAborted, type ForegroundResult, type NiuArgs, type PromotedResult } from '../contracts.js'
 import { renderJobRead, ringDelta } from './render.js'
 import { foregroundFacts, jobDetailNote, runningSandboxFacts, sandboxStartupFailure, spawnFailureNote } from '../sandbox/outcome.js'
@@ -122,14 +123,24 @@ export async function waitNiuJob(
   timeoutMs: number,
   sandbox: SandboxContext,
   startupFailure: (error: unknown) => Error,
-  terminateGraceMs: number = DEFAULT_TERMINATE_GRACE_MS
+  terminateGraceMs: number = DEFAULT_TERMINATE_GRACE_MS,
+  warn?: (message: string) => void
 ): Promise<ForegroundResult | PromotedResult> {
   const owner = exec.agent?.id
   const stop = async (reason: string): Promise<JobView> => {
     registry.kill(attached.id, owner, reason)
-    const settled = await registry.wait(attached.id, Math.max(0, terminateGraceMs) + STOP_WAIT_HEADROOM_MS, owner)
+    const settleWaitMs = Math.min(Math.max(0, terminateGraceMs) + STOP_WAIT_HEADROOM_MS, MAX_TIMER_MS)
+    const settled = await registry.wait(attached.id, settleWaitMs, owner)
     if (settled.status !== 'running' && settled.status !== 'stopping') registry.remove(attached.id, owner)
     return settled
+  }
+  const abortAfterWait = async (): Promise<never> => {
+    try {
+      await stop('tool call aborted')
+    } catch (error) {
+      warn?.(`niu: job cleanup after abort failed: ${String(error)}`)
+    }
+    throw toolAborted()
   }
 
   let view: JobView
@@ -137,13 +148,9 @@ export async function waitNiuJob(
     view = await registry.wait(attached.id, timeoutMs, owner, exec.signal)
   } catch (error) {
     if (!exec.signal.aborted) throw error
-    try {
-      await stop('tool call aborted')
-    } catch {
-      // Cleanup failures must not mask the caller's cancellation.
-    }
-    throw toolAborted()
+    return await abortAfterWait()
   }
+  if (exec.signal.aborted) return await abortAfterWait()
 
   if (view.status === 'running' || view.status === 'stopping') {
     const read = registry.read(attached.id, owner)
@@ -179,7 +186,7 @@ export async function waitNiuJob(
   } catch (error) {
     throw sandboxStartupFailure(error, sandbox, workdir) ?? startupFailure(error)
   }
-  if (result.aborted) throw toolAborted()
+  if (exec.signal.aborted || result.aborted) throw toolAborted()
   const settled = foregroundFacts(result, sandbox.wrap, sandbox.policy, sandbox.support)
   const stopped = attached.stopped()
   return {

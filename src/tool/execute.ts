@@ -55,7 +55,7 @@ export async function executeNiu(options: ExecuteNiuOptions, rawArgs: unknown, e
     }
   }
   const escalationAdvertised = (support?.escalationModes.length ?? 0) > 0
-  if (!escalationAdvertised && (args.sandbox_permissions !== undefined || (args.justification ?? '').trim() !== '')) {
+  if (!escalationAdvertised && (args.sandbox_permissions !== undefined || args.justification !== undefined)) {
     throw new ToolArgsError(['sandbox_permissions and justification are not available in this composition (no sandboxing executor to escalate)'])
   }
 
@@ -127,7 +127,17 @@ export async function executeNiu(options: ExecuteNiuOptions, rawArgs: unknown, e
       ctx.logger?.warn?.(`niu: job registration refused, running in the foreground with the timeout kill instead: ${String(error)}`)
     }
     if (attached !== undefined) {
-      return waitNiuJob(jobs, attached, exec, workdir, timeoutMs, sandbox, (error) => describeStartupError(error, runtime.executable), config.terminateGraceMs)
+      return waitNiuJob(
+        jobs,
+        attached,
+        exec,
+        workdir,
+        timeoutMs,
+        sandbox,
+        (error) => describeStartupError(error, runtime.executable),
+        config.terminateGraceMs,
+        jobOptions.warn
+      )
     }
   }
 
@@ -143,7 +153,7 @@ export async function executeNiu(options: ExecuteNiuOptions, rawArgs: unknown, e
   } catch (error) {
     throw sandboxStartupFailure(error, sandbox, workdir) ?? describeStartupError(error, runtime.executable)
   }
-  if (result.aborted) throw toolAborted()
+  if (exec.signal.aborted || result.aborted) throw toolAborted()
   const settled = foregroundFacts(result, wrap, policy, support)
   return {
     kind: 'foreground',

@@ -17,7 +17,7 @@ export async function approveRequestedMode(
   support: SandboxSupport | undefined
 ): Promise<SandboxMode | undefined> {
   const sandboxPermissions = args.sandbox_permissions
-  const justification = sandboxPermissions === undefined && args.justification?.trim() === '' ? undefined : args.justification
+  const justification = args.justification
   if (sandboxPermissions === undefined && justification === undefined) return undefined
 
   const h: SandboxHelpers | undefined = support?.h

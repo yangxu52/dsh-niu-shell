@@ -3,10 +3,11 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
+import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type { JobId } from '@deepseek-ai/dsh-jobs'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { afterAll, beforeAll, test } from 'vitest'
-import { DEFAULT_CONFIG, type NiuConfig } from '@/config.js'
+import { DEFAULT_CONFIG, MAX_TIMER_MS, type NiuConfig } from '@/config.js'
 import type { NiuArgs } from '@/contracts.js'
 import { materializeBundledRuntime } from '@/runtime/bundled.js'
 import type { NiuRuntime } from '@/runtime/locate.js'
@@ -242,5 +243,28 @@ test('an owned background job is visible and controllable only through its own s
     assert.deepEqual(h.registry.list('session-owned' as SessionCaller), [])
   } finally {
     await h.dispose()
+  }
+})
+
+test('aborting a foreground call removes its real registry job at default and maximum termination grace', { skip, timeout: 60000 }, async () => {
+  for (const terminateGraceMs of [DEFAULT_CONFIG.terminateGraceMs, MAX_TIMER_MS]) {
+    const h = harness()
+    try {
+      const controller = new AbortController()
+      const pending = h.run(
+        { description: 'Abort a job-backed foreground call', command: 'sleep 5', timeoutMs: 5000 },
+        { signal: controller.signal, config: { terminateGraceMs } }
+      )
+      const timer = setTimeout(() => controller.abort(), 250)
+      try {
+        await assert.rejects(pending, (error: unknown) => error instanceof HarnessError && error.name === 'AbortError' && error.code === 'ABORTED')
+      } finally {
+        clearTimeout(timer)
+      }
+      assert.deepEqual(h.registry.list(), [], `registry retained a job for terminateGraceMs=${terminateGraceMs}`)
+      assert.deepEqual(h.warnings, [], `unexpected cleanup warnings for terminateGraceMs=${terminateGraceMs}`)
+    } finally {
+      await h.dispose()
+    }
   }
 })

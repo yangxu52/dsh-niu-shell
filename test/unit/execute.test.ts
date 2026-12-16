@@ -80,14 +80,13 @@ test('run_in_background=true is rejected with ToolArgsError when disabled', asyn
 })
 
 test('unadvertised escalation fields are rejected with ToolArgsError', async () => {
-  await assert.rejects(
-    executeNiu(
-      { ctx: context(), config: DEFAULT_CONFIG, runtime, support: undefined },
-      { description: 'Escalate', command: 'echo hi', sandbox_permissions: 'workspace-write', justification: 'Need writes' },
-      exec()
-    ),
-    (error: unknown) => error instanceof ToolArgsError && /not available in this composition/.test(error.message)
-  )
+  const fields = [{ sandbox_permissions: 'workspace-write', justification: 'Need writes' }, { justification: '   ' }, { justification: '' }]
+  for (const extra of fields) {
+    await assert.rejects(
+      executeNiu({ ctx: context(), config: DEFAULT_CONFIG, runtime, support: undefined }, { description: 'Escalate', command: 'echo hi', ...extra }, exec()),
+      (error: unknown) => error instanceof ToolArgsError && /not available in this composition/.test(error.message)
+    )
+  }
 })
 
 test('executeNiu applies the configured default timeout, clamps explicit values and preserves in-range values', async () => {

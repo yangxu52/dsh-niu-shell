@@ -198,6 +198,31 @@ test('approveRequestedMode validates justification pairing even for the effectiv
   )
 })
 
+test('approveRequestedMode rejects blank justifications instead of treating them as absent', async () => {
+  const exec = { callId: 'call-blank', signal: new AbortController().signal }
+  const realHelpers = sandboxModule as unknown as SandboxHelpers
+  for (const justification of ['', '   ']) {
+    await assert.rejects(
+      approveRequestedMode(isolatedCtx(), exec, { justification }, policy, supportWith(makeHelpers(), false)),
+      /justification requires sandbox_permissions/
+    )
+    await assert.rejects(
+      approveRequestedMode(isolatedCtx(), exec, { justification }, policy, supportWith(realHelpers, true)),
+      (error: unknown) =>
+        error instanceof SandboxEscalationError &&
+        (error as { code?: unknown }).code === 'SANDBOX_ESCALATION_INVALID_ARGUMENT' &&
+        /justification is only valid together with sandbox_permissions/.test(error.message)
+    )
+    await assert.rejects(
+      approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write', justification }, readOnlyPolicy, supportWith(realHelpers, true)),
+      (error: unknown) =>
+        error instanceof SandboxEscalationError &&
+        (error as { code?: unknown }).code === 'SANDBOX_ESCALATION_INVALID_ARGUMENT' &&
+        /expected a non-empty sentence/.test(error.message)
+    )
+  }
+})
+
 test('approveRequestedMode validates, escalates with the shared helper and returns the granted mode', async () => {
   const exec = { callId: 'call-1', signal: new AbortController().signal, agent: { session: {} } }
   await assert.rejects(
