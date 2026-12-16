@@ -4,7 +4,7 @@ import { toolAborted } from '../tool/errors.js'
 import type { NiuArgs } from '../tool/params.js'
 import { renderJobRead, ringDelta } from '../tool/render.js'
 import type { ForegroundResult, PromotedResult } from '../tool/types.js'
-import { foregroundFacts, jobDetailNote, sandboxStartupFailure, spawnFailureNote } from '../sandbox/outcome.js'
+import { foregroundFacts, jobDetailNote, runningSandboxFacts, sandboxStartupFailure, spawnFailureNote } from '../sandbox/outcome.js'
 import type { SandboxContext } from '../sandbox/policy.js'
 import { launchProcess, type LaunchSpec, type ProcessHandle } from '../process/launch.js'
 import { DEFAULT_TERMINATE_GRACE_MS } from '../process/terminate-tree.js'
@@ -149,12 +149,23 @@ export async function waitNiuJob(
 
   if (view.status === 'running' || view.status === 'stopping') {
     const read = registry.read(attached.id, owner)
+    const stderr = read.chunks
+      .filter((chunk) => chunk.channel === 'stderr')
+      .map((chunk) => chunk.text)
+      .join('')
+    let note = ''
+    try {
+      const facts = runningSandboxFacts(stderr, sandbox)
+      if (facts !== undefined && sandbox.support !== undefined) note = sandbox.support.notes(facts).join('\n')
+    } catch {
+      // A sandbox note must never hide the promoted job's output.
+    }
     return {
       kind: 'promoted',
       cwd: workdir,
       jobId: attached.id,
       timeoutMs,
-      output: renderJobRead(ringDelta(read.chunks), read.lossy, read.job.output.spillPaths ?? []),
+      output: renderJobRead(ringDelta(read.chunks), read.lossy, read.job.output.spillPaths ?? [], note === '' ? [] : [note]),
     }
   }
 

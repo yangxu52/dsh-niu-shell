@@ -3,7 +3,7 @@ import { test } from 'vitest'
 import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { approveRequestedMode } from '@/sandbox/approval.js'
-import { classifySettled, foregroundFacts, jobDetailNote, sandboxStartupFailure, spawnFailureNote } from '@/sandbox/outcome.js'
+import { classifySettled, foregroundFacts, jobDetailNote, runningSandboxFacts, sandboxStartupFailure, spawnFailureNote } from '@/sandbox/outcome.js'
 import { REQUIRED_HELPERS, confineArgv, missingSandboxHelpers, notesFor, runnerFailureMarker, sandboxSupport, standingPolicy } from '@/sandbox/policy.js'
 import type { ContextLike, SandboxHelpers, SandboxSupport } from '@/sandbox/policy.js'
 import type { ProcessResult } from '@/process/launch.js'
@@ -275,6 +275,26 @@ test('classifySettled reports denials, runner failures and unconfined facts', ()
   assert.deepEqual(classifySettled(processResult(0), undefined, undefined, support), {})
   assert.throws(() => foregroundFacts(processResult(1, 'RUNNER_FAILED'), wrap, policy, support), /sandbox unavailable: workspace-write: runner failed/)
   assert.equal(foregroundFacts(processResult(0), wrap, policy, support).sandbox?.denied, false)
+})
+
+test('runningSandboxFacts reports denial signatures observed before the exit status', () => {
+  const support = supportWith(makeHelpers(), true)
+  assert.deepEqual(runningSandboxFacts('echo EACCES', { wrap, policy, support }), {
+    mode: 'workspace-write',
+    enforcement: 'partial',
+    denied: true,
+  })
+  assert.deepEqual(runningSandboxFacts('still working', { wrap, policy, support }), {
+    mode: 'workspace-write',
+    enforcement: 'partial',
+    denied: false,
+  })
+  assert.deepEqual(runningSandboxFacts('EACCES', { wrap: undefined, policy, support }), {
+    mode: 'workspace-write',
+    denied: false,
+  })
+  assert.equal(runningSandboxFacts('EACCES', { wrap, policy, support: undefined }), undefined)
+  assert.equal(runningSandboxFacts('EACCES', { wrap, policy: undefined, support }), undefined)
 })
 
 test('sandboxStartupFailure, jobDetailNote and spawnFailureNote classify runner failures consistently', () => {

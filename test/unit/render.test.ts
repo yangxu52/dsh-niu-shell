@@ -134,3 +134,10 @@ test('renderJobRead appends a loss notice only for a lossy read', () => {
   assert.equal(renderJobRead('abc', true, []), 'abc\n[some output was dropped from memory; full output: (unavailable)]')
   assert.equal(renderJobRead('', true, ['C:\\a', 'C:\\b']), '[some output was dropped from memory; full output: C:\\a, C:\\b]')
 })
+
+test('renderJobRead appends sandbox notes after the loss notice', () => {
+  const notes = ['[sandbox: file access denied under workspace-write mode]', '[sandbox escalation hint: command]']
+  assert.equal(renderJobRead('abc', false, [], notes), `abc\n${notes.join('\n')}`)
+  assert.equal(renderJobRead('abc\n', false, [], notes), `abc\n${notes.join('\n')}`)
+  assert.equal(renderJobRead('', true, [], notes), `[some output was dropped from memory; full output: (unavailable)]\n${notes.join('\n')}`)
+})

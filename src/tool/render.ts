@@ -53,8 +53,13 @@ export function ringDelta(chunks: readonly { readonly channel?: string; readonly
   return out + (err.length > 0 ? `${separator}[stderr]\n${err}` : '')
 }
 
-export function renderJobRead(delta: string, lossy: boolean, spillPaths: readonly string[]): string {
-  if (!lossy) return delta
-  const notice = `[some output was dropped from memory; full output: ${spillPaths.length > 0 ? spillPaths.join(', ') : '(unavailable)'}]`
-  return `${delta}${delta.length > 0 && !delta.endsWith('\n') ? '\n' : ''}${notice}`
+export function renderJobRead(delta: string, lossy: boolean, spillPaths: readonly string[], notes: readonly string[] = []): string {
+  const notices: string[] = []
+  if (lossy) {
+    notices.push(`[some output was dropped from memory; full output: ${spillPaths.length > 0 ? spillPaths.join(', ') : '(unavailable)'}]`)
+  }
+  notices.push(...notes)
+  if (notices.length === 0) return delta
+  const separator = delta.length > 0 && !delta.endsWith('\n') ? '\n' : ''
+  return `${delta}${separator}${notices.join('\n')}`
 }

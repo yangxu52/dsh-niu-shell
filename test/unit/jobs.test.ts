@@ -7,7 +7,7 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { startNiuJob, waitNiuJob } from '@/jobs/background.js'
 import { buildEnv } from '@/process/environment.js'
 import type { LaunchSpec, ProcessHandle } from '@/process/launch.js'
-import type { SandboxContext } from '@/sandbox/policy.js'
+import type { SandboxContext, SandboxHelpers } from '@/sandbox/policy.js'
 import type { NiuArgs } from '@/tool/params.js'
 import { FakeJobs } from '../helpers/fake-jobs.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
@@ -153,6 +153,61 @@ test('waitNiuJob promotes a running job when its wait expires without killing it
     assert.equal(settled.status, 'completed')
     assert.equal(settled.detail, 'exit code: 0')
     registry.remove(attached.id)
+    assert.equal(fake.size, 0)
+  } finally {
+    await cleanup(attached?.process())
+    removeTempDir(root)
+  }
+})
+
+test('promoted result carries sandbox notes and escalation hint', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const fake = new FakeJobs()
+  const registry = asRegistry(fake)
+  let attached: ReturnType<typeof startNiuJob> | undefined
+  const seen: unknown[] = []
+  const confined: SandboxContext = {
+    wrap: {
+      argv: ['runner.exe', '--', 'C:\\niu.exe', '-c', 'test'],
+      enforcement: 'partial',
+      denialSignatures: ['EACCES'],
+      runnerFailureRules: [],
+    },
+    policy: { mode: 'workspace-write', workspaceRoot: root },
+    support: {
+      h: {} as SandboxHelpers,
+      available: true,
+      escalationModes: ['workspace-write', 'danger-full-access'],
+      notes: (facts) => {
+        seen.push(facts)
+        return facts.denied ? [`[sandbox: file access denied under ${facts.mode} mode]`, '[sandbox escalation hint: command]'] : []
+      },
+    },
+  }
+  try {
+    const exec = makeExec(new AbortController().signal)
+    attached = startNiuJob(registry, args, exec, specFor(root, 'setInterval(() => {}, 1000)'), confined)
+    const jobId = attached.id
+    fake.read = () => ({
+      chunks: [
+        { at: 0, channel: 'stdout', text: 'early\n' },
+        { at: 6, channel: 'stderr', text: 'Access is denied (EACCES)' },
+      ],
+      lossy: false,
+      job: fake.get(jobId),
+    })
+    const result = await waitNiuJob(registry, attached, exec, root, 80, confined, startupFailure)
+    assert.equal(result.kind, 'promoted')
+    if (result.kind === 'promoted') {
+      assert.equal(
+        result.output,
+        'early\n[stderr]\nAccess is denied (EACCES)\n[sandbox: file access denied under workspace-write mode]\n[sandbox escalation hint: command]'
+      )
+    }
+    assert.deepEqual(seen, [{ mode: 'workspace-write', enforcement: 'partial', denied: true }])
+    fake.kill(jobId, undefined, 'test finished')
+    await registry.wait(jobId, 5000)
+    registry.remove(jobId)
     assert.equal(fake.size, 0)
   } finally {
     await cleanup(attached?.process())

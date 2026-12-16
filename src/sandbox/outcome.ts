@@ -29,6 +29,21 @@ export function classifySettled(
   return { sandbox: { ...base, denied } }
 }
 
+/**
+ * Sandbox facts observable while a promoted job is still running. Exit-status
+ * dependent runner failures cannot be classified yet; denial diagnostics that
+ * already reached stderr are reported so promoted output carries the same
+ * marker and escalation hint as settled results.
+ */
+export function runningSandboxFacts(stderr: string, sandbox: SandboxContext): SandboxFacts | undefined {
+  const { wrap, policy, support } = sandbox
+  if (wrap === undefined) return policy === undefined ? undefined : { mode: policy.mode, denied: false }
+  if (support?.h === undefined || policy === undefined) return undefined
+  const lowered = stderr.toLowerCase()
+  const denied = wrap.denialSignatures.some((signature) => lowered.includes(signature.toLowerCase()))
+  return { mode: policy.mode, enforcement: wrap.enforcement, denied }
+}
+
 export function foregroundFacts(
   result: ProcessResult,
   wrap: ConfinedArgv | undefined,
