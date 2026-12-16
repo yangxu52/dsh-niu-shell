@@ -67,7 +67,34 @@ test('spill writes stop at spillBytes while the in-memory tail remains available
     const tail = buffer.tail()
     assert.equal(tail.truncated, true)
     assert.equal(tail.spillPath, spillPath)
+    assert.equal(tail.spillTruncated, true)
+    assert.equal(tail.spillBytes, 6)
     assert.equal(tail.text, 'ghij')
+    assert.equal(readFileSync(spillPath, 'utf8'), '012345')
+    assert.equal(buffer.spillTruncated, true)
+    // A capped spill is not a complete stream, so it is not offered as a job spill path.
+    assert.equal(buffer.readFrom(0).spillPath, undefined)
+    assert.equal(buffer.readFrom(0).spillTruncated, true)
+  } finally {
+    buffer.close()
+    removeTempDir(root)
+  }
+})
+
+test('a spill that fits exactly at spillBytes is complete and offered as a job spill path', () => {
+  const root = makeTempDir()
+  const spillPath = join(root, 'out.log')
+  const buffer = new OutputStreamBuffer({ tailBytes: 4, spillBytes: 6, spillPath })
+  try {
+    buffer.push(Buffer.from('012345', 'utf8'))
+    const tail = buffer.tail()
+    assert.equal(tail.truncated, true)
+    assert.equal(tail.spillPath, spillPath)
+    assert.equal(tail.spillTruncated, undefined)
+    assert.equal(tail.spillBytes, 6)
+    assert.equal(buffer.spillTruncated, false)
+    assert.deepEqual(buffer.readFrom(0), { text: '2345', nextOffset: 6, lossy: true, spillPath })
+    assert.deepEqual(buffer.readFrom(2), { text: '2345', nextOffset: 6, lossy: false, spillPath })
     assert.equal(readFileSync(spillPath, 'utf8'), '012345')
   } finally {
     buffer.close()

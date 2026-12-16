@@ -8,6 +8,8 @@ const STREAM_OUTPUT = {
     text: { type: 'string', required: true },
     truncated: { type: 'boolean', required: true },
     spillPath: { type: 'string' },
+    spillTruncated: { type: 'boolean' },
+    spillBytes: { type: 'integer' },
   },
 } as const
 

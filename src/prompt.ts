@@ -7,7 +7,7 @@ export const DESCRIPTION =
   'On this Windows host, niu is the default shell tool for bash-like command-line work: pipelines, loops, scripts, Unix tools, git, builds and tests. ' +
   'Use pwsh only for PowerShell-specific tasks. Each call is a fresh process in the session working directory: ' +
   'cd, export and shell functions do not persist, and rc files or plugins do not load — pass workdir instead of cd. ' +
-  'Returns stdout and stderr; long output is truncated to its tail and the full output is saved to a reported file. ' +
+  'Returns stdout and stderr; long output is truncated to its tail, and the complete output is saved to a reported file up to the spill limit (a capped spill is reported as a saved prefix, not the full output). ' +
   'Non-zero exits are reported as `[exit code: N]` results, not tool errors. ' +
   'POSIX paths such as `/c/...` and Windows-native paths are accepted; pwd prints `/c/...` while native children receive ' +
   '`C:\\...`, so do not compare path strings with the command input. Common Unix tools, git and rg resolve to the bundled ' +

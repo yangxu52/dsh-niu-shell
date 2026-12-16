@@ -49,6 +49,21 @@ test('renderForegroundResult appends truncated spill notices to their own stream
   )
 })
 
+test('renderForegroundResult never calls a capped spill the full output', () => {
+  const result = foreground({
+    stdout: { text: 'tail', truncated: true, spillPath: 'C:\\tmp\\out.txt', spillTruncated: true, spillBytes: 6 },
+    stderr: { text: 'err-tail', truncated: true, spillPath: 'C:\\tmp\\err.txt', spillTruncated: true, spillBytes: 4 },
+  })
+  assert.equal(
+    renderForegroundResult(result),
+    'tail\n[output truncated; saved first 6 bytes to: C:\\tmp\\out.txt]\n[stderr]\nerr-tail\n[output truncated; saved first 4 bytes to: C:\\tmp\\err.txt]'
+  )
+  assert.equal(
+    renderForegroundResult(foreground({ stdout: { text: 'tail', truncated: true, spillPath: 'C:\\tmp\\out.txt', spillTruncated: true } })),
+    'tail\n[output truncated; saved a partial prefix to: C:\\tmp\\out.txt]'
+  )
+})
+
 test('renderForegroundResult reports timeout, stop and signal before exit status', () => {
   const result = foreground({
     exitCode: null,

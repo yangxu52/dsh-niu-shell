@@ -13,13 +13,17 @@ export interface OutputRead {
   readonly text: string
   readonly nextOffset: number
   readonly lossy: boolean
+  /** Only set when the spill file holds the complete stream. */
   readonly spillPath?: string
+  readonly spillTruncated?: boolean
 }
 
 export interface OutputTail {
   readonly text: string
   readonly truncated: boolean
   readonly spillPath?: string
+  readonly spillTruncated?: boolean
+  readonly spillBytes?: number
 }
 
 interface BufferedChunk {
@@ -61,6 +65,10 @@ export class OutputStreamBuffer {
 
   get spilled(): boolean {
     return this.#spillAttempted && !this.#spillFailed
+  }
+
+  get spillTruncated(): boolean {
+    return this.spilled && this.#spillTruncated
   }
 
   push(buffer: Buffer): void {
@@ -133,7 +141,7 @@ export class OutputStreamBuffer {
 
   readFrom(fromByte: number): OutputRead {
     const total = this.#total
-    const extra = this.spilled ? { spillPath: this.#spillPath } : {}
+    const extra = this.spilled ? (this.#spillTruncated ? { spillTruncated: true } : { spillPath: this.#spillPath }) : {}
     if (fromByte >= total) return { text: '', nextOffset: total, lossy: false, ...extra }
     const earliest = this.#chunks[0]?.at ?? total
     const lossy = fromByte < earliest
@@ -154,7 +162,8 @@ export class OutputStreamBuffer {
     return {
       text: read.text,
       truncated: this.#total > this.#tailBytes,
-      ...(this.spilled ? { spillPath: this.#spillPath } : {}),
+      ...(this.spilled ? { spillPath: this.#spillPath, spillBytes: this.#spillWritten } : {}),
+      ...(this.spillTruncated ? { spillTruncated: true } : {}),
     }
   }
 

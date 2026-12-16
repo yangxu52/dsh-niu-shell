@@ -2,7 +2,12 @@ import type { ForegroundResult, PromotedResult, StreamOutput } from './types.js'
 
 function streamText(output: StreamOutput): string {
   if (!output.truncated) return output.text
-  return `${output.text}\n[output truncated; full output: ${output.spillPath ?? '(unavailable)'}]`
+  const path = output.spillPath
+  if (path !== undefined && output.spillTruncated === true) {
+    const saved = output.spillBytes === undefined ? 'a partial prefix' : `first ${output.spillBytes} bytes`
+    return `${output.text}\n[output truncated; saved ${saved} to: ${path}]`
+  }
+  return `${output.text}\n[output truncated; full output: ${path ?? '(unavailable)'}]`
 }
 
 export function renderForegroundResult(result: ForegroundResult, notes: readonly string[] = []): string {

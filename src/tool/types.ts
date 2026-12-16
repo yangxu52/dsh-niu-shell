@@ -1,7 +1,10 @@
 export interface StreamOutput {
   readonly text: string
   readonly truncated: boolean
+  /** Present when a spill file was written; partial when `spillTruncated` is true. */
   readonly spillPath?: string
+  readonly spillTruncated?: boolean
+  readonly spillBytes?: number
 }
 
 export interface SandboxFacts {

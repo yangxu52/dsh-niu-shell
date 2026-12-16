@@ -155,6 +155,27 @@ test('output over the in-memory tail is truncated and fully spilled', { skip, ti
   }
 })
 
+test('a capped spill keeps only the configured prefix and is reported as partial', { skip, timeout: 30000 }, async () => {
+  const result = foregroundOf(
+    await harness().run(
+      { description: 'Capped output', command: `node -e "process.stdout.write('x'.repeat(500))"` },
+      { config: { outputTailBytes: 16, outputSpillBytes: 100 } }
+    )
+  )
+  const spillPath = result.stdout.spillPath
+  try {
+    assert.equal(result.exitCode, 0)
+    assert.equal(result.stdout.truncated, true)
+    assert.equal(result.stdout.spillTruncated, true)
+    assert.equal(result.stdout.spillBytes, 100)
+    assert.ok(spillPath !== undefined)
+    assert.equal(readFileSync(spillPath, 'utf8'), 'x'.repeat(100))
+    assert.match(renderForegroundResult(result), /\[output truncated; saved first 100 bytes to: .+\]/)
+  } finally {
+    if (spillPath !== undefined) rmSync(spillPath, { force: true })
+  }
+})
+
 test('background jobs and timeout promotion work through the real niu process', { skip, timeout: 30000 }, async () => {
   const jobs = new FakeJobs()
   const h = harness(jobs)
