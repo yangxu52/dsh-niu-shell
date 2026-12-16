@@ -32,6 +32,27 @@ interface BufferedChunk {
 }
 
 /**
+ * Returns the byte length that ends at a complete UTF-8 sequence boundary. A
+ * trailing, still-incomplete sequence is held back so the next read can decode
+ * it once the remaining bytes arrive.
+ */
+function completeUtf8Length(bytes: Buffer): number {
+  const window = Math.min(4, bytes.length)
+  for (let back = 1; back <= window; back += 1) {
+    const index = bytes.length - back
+    const byte = bytes[index] as number
+    if ((byte & 0xc0) === 0x80) continue
+    if ((byte & 0x80) === 0) return bytes.length
+    let expected = 4
+    if ((byte & 0xe0) === 0xc0) expected = 2
+    else if ((byte & 0xf0) === 0xe0) expected = 3
+    else if ((byte & 0xf8) !== 0xf0) return bytes.length
+    return bytes.length - index < expected ? index : bytes.length
+  }
+  return bytes.length
+}
+
+/**
  * Retains the tail of one output stream in memory and lazily spills the full
  * byte stream to disk once the configured tail budget is exceeded.
  */
@@ -153,7 +174,9 @@ export class OutputStreamBuffer {
       const offset = Math.max(0, start - chunk.at)
       parts.push(offset === 0 ? chunk.bytes : chunk.bytes.subarray(offset))
     }
-    return { text: Buffer.concat(parts).toString('utf8'), nextOffset: total, lossy, ...extra }
+    const bytes = Buffer.concat(parts)
+    const complete = completeUtf8Length(bytes)
+    return { text: bytes.subarray(0, complete).toString('utf8'), nextOffset: start + complete, lossy, ...extra }
   }
 
   tail(): OutputTail {

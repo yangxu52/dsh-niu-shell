@@ -180,3 +180,50 @@ test('launchProcess truncates large stdout and keeps the complete bytes in a spi
     removeTempDir(root)
   }
 })
+
+test('incremental observed reads keep UTF-8 text intact across arbitrary byte chunks beyond the tail window', { timeout: 20000 }, async () => {
+  const root = makeTempDir()
+  const unit = '中文😀'
+  const repeat = 8000
+  const expected = unit.repeat(repeat)
+  const script = [
+    `const bytes = Buffer.from('${unit}'.repeat(${repeat}), 'utf8')`,
+    'let i = 0',
+    'const timer = setInterval(() => {',
+    '  const start = i * 997',
+    '  if (start >= bytes.length) { clearInterval(timer); return }',
+    '  process.stdout.write(bytes.subarray(start, start + 997))',
+    '  i += 1',
+    '}, 10)',
+  ].join('\n')
+  try {
+    const handle = launchNode(root, script, { outputTailBytes: 64000, outputSpillBytes: 1024 * 1024 })
+    let offset = 0
+    let text = ''
+    const deadline = Date.now() + 15000
+    while (text.length < expected.length && Date.now() < deadline) {
+      const read = handle.observed.stdout.readFrom(offset)
+      if (read.text.length > 0 || read.nextOffset > offset) {
+        text += read.text
+        offset = read.nextOffset
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2))
+    }
+    for (;;) {
+      const read = handle.observed.stdout.readFrom(offset)
+      if (read.text.length === 0 && read.nextOffset === offset) break
+      text += read.text
+      offset = read.nextOffset
+    }
+    const result = await handle.result()
+    assert.equal(result.exitCode, 0)
+    assert.equal(text, expected)
+    assert.equal(text.includes('\ufffd'), false)
+    const finalTail = result.stdout.text.replace(/^\ufffd+/, '')
+    assert.ok(finalTail.length > 0)
+    assert.ok(expected.endsWith(finalTail))
+    assert.equal(finalTail.includes('\ufffd'), false)
+  } finally {
+    removeTempDir(root)
+  }
+})

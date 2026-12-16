@@ -119,6 +119,54 @@ test('a truncated multi-byte tail may contain a replacement character while the 
   }
 })
 
+test('readFrom withholds a trailing incomplete UTF-8 sequence until the remaining bytes arrive', () => {
+  const root = makeTempDir()
+  const buffer = new OutputStreamBuffer({ tailBytes: 64, spillBytes: 1024, spillPath: join(root, 'out.log') })
+  const bytes = Buffer.from('中文OK', 'utf8')
+  try {
+    buffer.push(bytes.subarray(0, 2))
+    const first = buffer.readFrom(0)
+    assert.deepEqual(first, { text: '', nextOffset: 0, lossy: false })
+
+    buffer.push(bytes.subarray(2, 4))
+    const second = buffer.readFrom(first.nextOffset)
+    assert.deepEqual(second, { text: '中', nextOffset: 3, lossy: false })
+
+    buffer.push(bytes.subarray(4, 5))
+    const third = buffer.readFrom(second.nextOffset)
+    assert.deepEqual(third, { text: '', nextOffset: 3, lossy: false })
+
+    buffer.push(bytes.subarray(5))
+    const fourth = buffer.readFrom(third.nextOffset)
+    assert.deepEqual(fourth, { text: '文OK', nextOffset: bytes.length, lossy: false })
+  } finally {
+    buffer.close()
+    removeTempDir(root)
+  }
+})
+
+test('readFrom splits a four-byte emoji across three chunk boundaries without replacement characters', () => {
+  const root = makeTempDir()
+  const buffer = new OutputStreamBuffer({ tailBytes: 64, spillBytes: 1024, spillPath: join(root, 'out.log') })
+  const emoji = Buffer.from('😀', 'utf8')
+  try {
+    let offset = 0
+    let text = ''
+    for (const chunk of [Buffer.from([emoji[0] as number]), emoji.subarray(1, 2), emoji.subarray(2, 3), emoji.subarray(3)]) {
+      buffer.push(chunk)
+      const read = buffer.readFrom(offset)
+      text += read.text
+      offset = read.nextOffset
+    }
+    assert.equal(text, '😀')
+    assert.equal(offset, 4)
+    assert.equal(text.includes('\ufffd'), false)
+  } finally {
+    buffer.close()
+    removeTempDir(root)
+  }
+})
+
 test('a spill open failure leaves the retained tail without crashing', () => {
   const root = makeTempDir()
   const buffer = new OutputStreamBuffer({
