@@ -1,7 +1,8 @@
 import { closeSync, openSync, unlinkSync, writeSync } from 'node:fs'
+import { CONFIG_FIELDS } from '../config-defaults.js'
 
-export const DEFAULT_OUTPUT_TAIL_BYTES = 64000
-export const DEFAULT_OUTPUT_SPILL_BYTES = 64 * 1024 * 1024
+export const DEFAULT_OUTPUT_TAIL_BYTES = CONFIG_FIELDS.outputTailBytes.default
+export const DEFAULT_OUTPUT_SPILL_BYTES = CONFIG_FIELDS.outputSpillBytes.default
 
 export interface OutputStreamBufferOptions {
   readonly tailBytes?: number

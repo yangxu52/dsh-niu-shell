@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { CONFIG_FIELDS } from '../config-defaults.js'
 
-export const DEFAULT_TERMINATE_GRACE_MS = 3000
+export const DEFAULT_TERMINATE_GRACE_MS = CONFIG_FIELDS.terminateGraceMs.default
 
 export interface DestroyableStream {
   destroy(error?: Error): unknown

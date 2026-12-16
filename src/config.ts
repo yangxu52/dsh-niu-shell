@@ -1,28 +1,8 @@
 import z from '@deepseek-ai/schemastery'
+import { CONFIG_FIELDS, DEFAULT_CONFIG, MAX_TIMER_MS, NUMBER_CONFIG_FIELDS, type NiuConfig } from './config-defaults.js'
 
-export interface NiuConfig {
-  readonly runtimePath: string
-  readonly defaultTimeoutMs: number
-  readonly maxTimeoutMs: number
-  readonly outputTailBytes: number
-  readonly outputSpillBytes: number
-  readonly terminateGraceMs: number
-  readonly enableRunInBackground: boolean
-  readonly promoteOnTimeout: boolean
-  readonly promptGuidance: boolean
-}
-
-export const DEFAULT_CONFIG: NiuConfig = {
-  runtimePath: '',
-  defaultTimeoutMs: 120000,
-  maxTimeoutMs: 600000,
-  outputTailBytes: 64000,
-  outputSpillBytes: 67108864,
-  terminateGraceMs: 3000,
-  enableRunInBackground: true,
-  promoteOnTimeout: true,
-  promptGuidance: true,
-}
+export { DEFAULT_CONFIG, MAX_TIMER_MS }
+export type { NiuConfig }
 
 export function canRunInBackground(config: Pick<NiuConfig, 'enableRunInBackground'>, jobsAvailable: boolean): boolean {
   return config.enableRunInBackground !== false && jobsAvailable
@@ -32,17 +12,13 @@ export function canPromoteOnTimeout(config: Pick<NiuConfig, 'enableRunInBackgrou
   return canRunInBackground(config, jobsAvailable) && config.promoteOnTimeout
 }
 
-export const MAX_TIMER_MS = 2_147_483_647
-
 export function validateConfig(config: NiuConfig): void {
-  for (const key of ['defaultTimeoutMs', 'maxTimeoutMs', 'terminateGraceMs'] as const) {
+  for (const key of NUMBER_CONFIG_FIELDS) {
+    const field = CONFIG_FIELDS[key]
     const value = config[key]
-    if (!Number.isInteger(value) || value < 0 || value > MAX_TIMER_MS) {
-      throw new Error(`${key} (${value}) must be an integer between 0 and ${MAX_TIMER_MS}`)
+    if (!Number.isInteger(value) || value < field.min || value > field.max) {
+      throw new Error(`${key} (${value}) must be an integer between ${field.min} and ${field.max}`)
     }
-  }
-  if (config.defaultTimeoutMs < 1 || config.maxTimeoutMs < 1) {
-    throw new Error('defaultTimeoutMs and maxTimeoutMs must be positive integers')
   }
   if (config.defaultTimeoutMs > config.maxTimeoutMs) {
     throw new Error(`defaultTimeoutMs (${config.defaultTimeoutMs}) must not exceed maxTimeoutMs (${config.maxTimeoutMs})`)
@@ -53,15 +29,15 @@ export function validateConfig(config: NiuConfig): void {
 }
 
 const BaseConfig = z.object({
-  runtimePath: z.string().default(''),
-  defaultTimeoutMs: z.natural().min(1).max(MAX_TIMER_MS).default(120000),
-  maxTimeoutMs: z.natural().min(1).max(MAX_TIMER_MS).default(600000),
-  outputTailBytes: z.natural().min(1).default(64000),
-  outputSpillBytes: z.natural().min(1).default(67108864),
-  terminateGraceMs: z.natural().max(MAX_TIMER_MS).default(3000),
-  enableRunInBackground: z.boolean().default(true),
-  promoteOnTimeout: z.boolean().default(true),
-  promptGuidance: z.boolean().default(true),
+  runtimePath: z.string().default(CONFIG_FIELDS.runtimePath.default),
+  defaultTimeoutMs: z.natural().min(CONFIG_FIELDS.defaultTimeoutMs.min).max(CONFIG_FIELDS.defaultTimeoutMs.max).default(CONFIG_FIELDS.defaultTimeoutMs.default),
+  maxTimeoutMs: z.natural().min(CONFIG_FIELDS.maxTimeoutMs.min).max(CONFIG_FIELDS.maxTimeoutMs.max).default(CONFIG_FIELDS.maxTimeoutMs.default),
+  outputTailBytes: z.natural().min(CONFIG_FIELDS.outputTailBytes.min).max(CONFIG_FIELDS.outputTailBytes.max).default(CONFIG_FIELDS.outputTailBytes.default),
+  outputSpillBytes: z.natural().min(CONFIG_FIELDS.outputSpillBytes.min).max(CONFIG_FIELDS.outputSpillBytes.max).default(CONFIG_FIELDS.outputSpillBytes.default),
+  terminateGraceMs: z.natural().min(CONFIG_FIELDS.terminateGraceMs.min).max(CONFIG_FIELDS.terminateGraceMs.max).default(CONFIG_FIELDS.terminateGraceMs.default),
+  enableRunInBackground: z.boolean().default(CONFIG_FIELDS.enableRunInBackground.default),
+  promoteOnTimeout: z.boolean().default(CONFIG_FIELDS.promoteOnTimeout.default),
+  promptGuidance: z.boolean().default(CONFIG_FIELDS.promptGuidance.default),
 })
 
 export const Config = BaseConfig
