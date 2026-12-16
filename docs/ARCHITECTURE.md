@@ -318,7 +318,7 @@ LICENSE
 - 包管理器为 `pnpm@12.26.0`，lockfile 为 `pnpm-lock.yaml`。
 - Prettier 版本 `^3.10.3`，配置为 `.prettierrc.json`；`format` 与 `format:check` 使用 `--experimental-cli`。
 - ESLint 使用 flat config（`eslint.config.ts`）；Husky 提供 `pre-commit`（lint-staged）与 `commit-msg`（commitlint）钩子。
-- 核心开发依赖：`@deepseek-ai/cordis@4.2.0`、`@deepseek-ai/dsh-sandbox@0.3.0-rc.2`、`@deepseek-ai/dsh-shell@0.3.0-rc.2`、`@deepseek-ai/dsh-tools@0.3.0-rc.2`、`@deepseek-ai/dsh-system-prompt@0.3.0-rc.2`、`@deepseek-ai/schemastery@3.20.0`、`@deepseek-ai/dsh-jobs@^0.3.0-rc.2` 与 `@types/node@^24`；测试使用 `vitest@^5.1.2`。
+- 核心开发依赖：`@deepseek-ai/cordis@4.2.0`、`@deepseek-ai/dsh-sandbox@0.3.0-rc.2`、`@deepseek-ai/dsh-shell@0.3.0-rc.2`、`@deepseek-ai/dsh-tools@0.3.0-rc.2`、`@deepseek-ai/dsh-system-prompt@0.3.0-rc.2`、`@deepseek-ai/schemastery@3.20.0`、`@deepseek-ai/dsh-jobs@^0.3.0-rc.2`、`@deepseek-ai/dsh-jobs-local@0.3.0-rc.2` 与 `@types/node@^24`；测试使用 `vitest@^5.1.2`。
 
 scripts：
 
@@ -351,22 +351,22 @@ scripts：
 覆盖范围：
 
 - `runtime/payload`：manifest 校验、坏 schema、缺 blob、大小或哈希不符、路径遍历、重复路径与路径规范化。
-- `runtime/bundled`：fixture payload 物化后的目录布局、硬链接别名、幂等复跑、已存在缓存目录、硬链接失败时回退复制。
+- `runtime/bundled`：fixture payload 物化后的目录布局、硬链接别名、幂等复跑、已存在缓存目录、损坏 `.ready` 标记拒绝与清理后重新物化、rename 竞争后采用有效缓存并清理临时目录、硬链接失败时回退复制。
 - `runtime/locate`：`runtimePath` 优先、无效值不回退、默认使用内置运行时。
 - `process/output`：小输出不 spill、完整 spill、达到 `outputSpillBytes` 上限的部分 spill（`spillTruncated`/`spillBytes`、`readFrom` 不报 `spillPath`）、跨读取边界的 UTF-8 多字节/四字节字符完整性、按偏移读取与 lossy，以及 spill 写入失败时删除残留文件。
 - `process/environment`：`DSH_*` 剥离、固定变量、受管快照覆盖。
 - `process/command-line`：32000 字符上限、MSVC/libuv 引号转义长度计算（含大量引号）与包装后长度限制。
 - `process/workdir`：目录校验、相对路径解析，以及 `executeNiu` 通过 `workingDirectory.ensure` 获取会话 cwd / 回退 `process.cwd()`。
 - `process/launch` 与 `process/terminate-tree`：退出码、spawn 失败、超时终止、abort、绝对路径 `taskkill`、宽限到期再次强杀并销毁流。
-- `tool/params`、`tool/render`、`tool/define`、`tool/execute`：参数约束、全部输出标记（含上限 spill 提示）、未知退出状态不显示成功退出码、超长 argv 拒绝为参数错误、启动错误分类与取消错误 `ABORTED`。
-- `sandbox`：策略解析、升级审批与未广告字段/配对校验归类、缺失 sandbox 时 fail-closed、拒绝与 runner 失败分类、运行中拒绝签名事实。
+- `tool/params`、`tool/render`、`tool/define`、`tool/execute`：参数约束、能力相关的参数广告（后台/转后台/升级）、占位工具同一参数面与调用/结果呈现、全部输出标记（含上限 spill 提示）、未知退出状态不显示成功退出码、超长 argv 拒绝为参数错误、超时默认值与上限钳制、缺少 jobs 时拒绝后台、registry 拒绝时回退前台、启动错误分类与取消错误 `ABORTED`。
+- `sandbox`：策略解析、升级审批与未广告字段/配对校验归类、缺失 sandbox 时 fail-closed、拒绝与 runner 失败分类、运行中拒绝签名事实，以及真实 `@deepseek-ai/dsh-sandbox` helper 的批准、拒绝、取消、不可用与预中止路径。
 - `jobs`：前台完成、超时转后台、后台 job 输出偏移、取消传播、记录清理、`killed`/`completed`/`failed` 分类与迟到取消、promoted 结果的沙箱提示与升级提示。
 - `register`：工具与提示段注册、LOADING 基线到 ACTIVE 升级、陈旧 helper 加载取消、jobs/sandbox 服务装卸重注册、注册失败回滚、dispose 阻止迟到注册、helper 加载失败降级、占位工具参数面与呈现一致、`promptGuidance=false` 全抑制。
 - `config` / `config-defaults`：默认值单一来源一致性、数值边界与交叉校验。
 - `layering`：`jobs/*`、`sandbox/*` 不反向导入 `tool/*`、`prompt.ts`、`plugin/*`。
 - `tooling/changelog-config`：CHANGELOG 模板包含待填写的更新重点占位块。
 
-集成测试位于 `test/integration/tool.test.ts`，默认跳过；设置 `DSH_NIU_IT=1` 后由 Vitest 使用真实 `niu.exe` 运行，覆盖：
+集成测试位于 `test/integration/`，默认跳过；设置 `DSH_NIU_IT=1` 后由 Vitest 使用真实 `niu.exe` 运行。`test/integration/tool.test.ts` 覆盖：
 
 - `echo hi`、`exit 7` 与中文输出；
 - `pnpm --version` 与 `.cmd` 垫片；
@@ -376,7 +376,9 @@ scripts：
 - 超过 1 MB 输出的 `truncated` 与完整 spill，以及受 `outputSpillBytes` 上限截断的部分 spill；
 - 后台任务、超时转后台与 job 取消。
 
-说明：集成测试使用真实 `niu.exe`，但 jobs 相关场景注入的是测试辅助 `FakeJobs`，不是真实 `@deepseek-ai/dsh-jobs-local` registry；真实 registry 集成（promotion 投影、输出泵送、owner fencing 等）尚未纳入自动化测试范围。
+`test/integration/jobs-registry.test.ts` 使用真实 `@deepseek-ai/dsh-jobs-local` registry 与真实 `niu.exe` 覆盖：前台超时升级为后台 job 并泵送输出至完成、后台输出泵送与 `spillPaths`、运行中 job 取消结算为 `killed`、已完成后迟到取消保持 `completed`、前台超时内完成清理内部记录、owned job 的会话可见性与 `JOB_FOREIGN_SESSION` fence。
+
+说明：`test/integration/tool.test.ts` 中 jobs 相关场景仍注入测试辅助 `FakeJobs`；真实 registry 集成由 `test/integration/jobs-registry.test.ts` 独立覆盖。
 
 质量检查：
 
@@ -386,7 +388,7 @@ scripts：
 - `pnpm pack --dry-run` 的文件列表符合第 12.2 节的发布包范围。
 - 代码中不存在 shell 拼接、`cmd /c`、`exec` 字符串、不受控的 PATH 查找、skill 残留、旧配置键名与对 DSH 安装目录的修改。
 
-当前测试统计：设置 `DSH_NIU_IT=1` 后 25 个测试文件、133 项全部通过；默认运行（未设置 `DSH_NIU_IT`）时 24 个测试文件通过、1 个跳过，121 项通过、12 项集成用例跳过（全部位于 `test/integration/tool.test.ts`）。
+当前测试统计：设置 `DSH_NIU_IT=1` 后 28 个测试文件、152 项全部通过；默认运行（未设置 `DSH_NIU_IT`）时 26 个测试文件通过、2 个跳过，134 项通过、18 项集成用例跳过（`test/integration/tool.test.ts` 12 项、`test/integration/jobs-registry.test.ts` 6 项）。
 
 ### 12.4 CI 与发布流程
 

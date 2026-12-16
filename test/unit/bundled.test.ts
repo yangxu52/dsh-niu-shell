@@ -101,6 +101,27 @@ test('materializePayload refuses an existing cache directory without a valid rea
   }
 })
 
+test('materializePayload rejects a corrupted ready marker and materializes again after the directory is removed', () => {
+  const payloadDir = makeTempDir()
+  const cacheRoot = makeTempDir()
+  try {
+    writeFixturePayload(payloadDir, fixtureFiles())
+    const first = materializePayload(payloadDir, { cacheRoot })
+    writeFileSync(join(first.cacheDir, '.ready'), 'corrupted-marker\n', 'utf8')
+    assert.throws(() => materializePayload(payloadDir, { cacheRoot }), /no valid \.ready marker/)
+    assert.equal(readFileSync(first.executable, 'utf8'), 'exe-bytes')
+    rmSync(first.cacheDir, { recursive: true, force: true })
+    const recovered = materializePayload(payloadDir, { cacheRoot })
+    assert.equal(recovered.created, true)
+    assert.equal(recovered.cacheDir, first.cacheDir)
+    assert.equal(readFileSync(recovered.executable, 'utf8'), 'exe-bytes')
+    assert.equal(readFileSync(join(recovered.cacheDir, '.ready'), 'utf8'), `${recovered.manifestSha256}\n`)
+  } finally {
+    removeTempDir(payloadDir)
+    removeTempDir(cacheRoot)
+  }
+})
+
 test('materializeBundledRuntime moves on to the next cache root when one is unusable', () => {
   const payloadDir = makeTempDir()
   const badRootParent = makeTempDir()

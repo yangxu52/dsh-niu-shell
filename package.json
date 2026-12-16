@@ -91,6 +91,7 @@
     "@commitlint/config-conventional": "^21.3.0",
     "@deepseek-ai/cordis": "4.2.0",
     "@deepseek-ai/dsh-jobs": "^0.3.0-rc.2",
+    "@deepseek-ai/dsh-jobs-local": "0.3.0-rc.2",
     "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
     "@deepseek-ai/dsh-sandbox": "0.3.0-rc.2",
     "@deepseek-ai/dsh-shell": "0.3.0-rc.2",

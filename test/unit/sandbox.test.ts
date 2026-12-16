@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
+import * as sandboxModule from '@deepseek-ai/dsh-sandbox'
 import { SandboxEscalationError, SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox'
 import type { ConfinedArgv, ConfinedSandboxMode, SandboxEscalationErrorCode, SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
@@ -250,6 +251,98 @@ test('approveRequestedMode validates, escalates with the shared helper and retur
     toolName: 'niu',
     signal: exec.signal,
   })
+})
+
+test('approveRequestedMode drives the real sandbox helper through grant, denial and unavailable outcomes', async () => {
+  const realHelpers = sandboxModule as unknown as SandboxHelpers
+  const support = supportWith(realHelpers, true)
+  const controller = new AbortController()
+  const exec = { callId: 'call-real', signal: controller.signal, agent: { session: {} } }
+  const approvalRequesting = (outcome: 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable') => {
+    const seen: Array<Record<string, unknown>> = []
+    const approval = {
+      request: async (req: Record<string, unknown>) => {
+        seen.push(req)
+        return outcome
+      },
+    }
+    return { ctx: { get: (name: string) => (name === 'approval' ? approval : undefined) } satisfies ContextLike, seen }
+  }
+
+  const grantedContext = approvalRequesting('allowed-once')
+  assert.equal(
+    await approveRequestedMode(
+      grantedContext.ctx,
+      exec,
+      { sandbox_permissions: 'workspace-write', justification: 'Need to write a file' },
+      readOnlyPolicy,
+      support
+    ),
+    'workspace-write'
+  )
+  assert.equal(grantedContext.seen.length, 1)
+  const request = grantedContext.seen[0]
+  assert.equal(request?.toolName, 'niu')
+  assert.equal(request?.callId, 'call-real')
+  assert.equal(request?.agent, exec.agent)
+  assert.equal(request?.signal, controller.signal)
+  assert.match(String(request?.reason), /Need to write a file/)
+
+  const cases = [
+    ['rejected', 'SANDBOX_ESCALATION_REJECTED'],
+    ['cancelled', 'SANDBOX_ESCALATION_CANCELLED'],
+    ['unavailable', 'SANDBOX_ESCALATION_UNAVAILABLE'],
+  ] as const
+  for (const [outcome, code] of cases) {
+    const { ctx } = approvalRequesting(outcome)
+    await assert.rejects(
+      approveRequestedMode(ctx, exec, { sandbox_permissions: 'workspace-write', justification: 'Need writes' }, readOnlyPolicy, support),
+      (error: unknown) => error instanceof SandboxEscalationError && (error as { code?: unknown }).code === code
+    )
+  }
+
+  await assert.rejects(
+    approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write', justification: 'Need writes' }, readOnlyPolicy, support),
+    (error: unknown) =>
+      error instanceof SandboxEscalationError &&
+      (error as { code?: unknown }).code === 'SANDBOX_ESCALATION_UNAVAILABLE' &&
+      /no approval service is composed/.test(error.message)
+  )
+  const noAgent = approvalRequesting('allowed-once')
+  await assert.rejects(
+    approveRequestedMode(
+      noAgent.ctx,
+      { callId: 'call-real', signal: controller.signal },
+      { sandbox_permissions: 'workspace-write', justification: 'Need writes' },
+      readOnlyPolicy,
+      support
+    ),
+    (error: unknown) =>
+      error instanceof SandboxEscalationError &&
+      (error as { code?: unknown }).code === 'SANDBOX_ESCALATION_UNAVAILABLE' &&
+      /no agent to route it through/.test(error.message)
+  )
+  await assert.rejects(
+    approveRequestedMode(isolatedCtx(), exec, { sandbox_permissions: 'workspace-write' }, readOnlyPolicy, support),
+    (error: unknown) =>
+      error instanceof SandboxEscalationError &&
+      (error as { code?: unknown }).code === 'SANDBOX_ESCALATION_INVALID_ARGUMENT' &&
+      /requires a justification/.test(error.message)
+  )
+
+  const aborted = new AbortController()
+  aborted.abort(new Error('stop now'))
+  const cancelledAfterAbort = approvalRequesting('cancelled')
+  await assert.rejects(
+    approveRequestedMode(
+      cancelledAfterAbort.ctx,
+      { ...exec, signal: aborted.signal },
+      { sandbox_permissions: 'workspace-write', justification: 'Need writes' },
+      readOnlyPolicy,
+      support
+    ),
+    /stop now/
+  )
 })
 
 test('classifySettled reports denials, runner failures and unconfined facts', () => {
