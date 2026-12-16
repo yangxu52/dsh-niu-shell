@@ -36,6 +36,7 @@ export function startNiuJob(
   let proc: ProcessHandle | undefined
   let launchError: unknown
   let stopped: string | undefined
+  let stoppedWhileRunning = false
   const idleRead = (from: number): { text: string; nextOffset: number; lossy: boolean } => ({
     text: '',
     nextOffset: from,
@@ -82,6 +83,7 @@ export function startNiuJob(
       return {
         cancel: (reason?: string) => {
           stopped = reason ?? 'killed'
+          if (active.child.exitCode === null && active.child.signalCode === null) stoppedWhileRunning = true
           active.kill(stopped)
         },
         done: (async (): Promise<JobOutcome> => {
@@ -92,7 +94,7 @@ export function startNiuJob(
             const note = noteOf(() => spawnFailureNote(spawnError, sandbox, spec.workdir))
             return { status: 'failed', detail: note === '' ? failure : `${failure}; ${note}` }
           }
-          if (active.wasKilled()) {
+          if (stoppedWhileRunning) {
             const signal = active.child.signalCode
             return {
               status: 'killed',
@@ -101,12 +103,12 @@ export function startNiuJob(
           }
           const result = await active.result()
           const note = noteOf(() => jobDetailNote(result, sandbox))
-          const detail = `exit code: ${active.child.exitCode ?? 0}`
-          return {
-            status: 'completed',
-            detail: note === '' ? detail : `${detail}; ${note}`,
-            ...(result.exitCode === null ? {} : { exitCode: result.exitCode }),
+          const withNote = (detail: string): string => (note === '' ? detail : `${detail}; ${note}`)
+          if (result.exitCode !== null) {
+            return { status: 'completed', detail: withNote(`exit code: ${result.exitCode}`), exitCode: result.exitCode }
           }
+          if (result.signal !== null) return { status: 'failed', detail: withNote(`signal: ${result.signal}`) }
+          return { status: 'failed', detail: withNote('process ended without an exit status') }
         })(),
       }
     },

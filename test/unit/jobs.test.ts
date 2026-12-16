@@ -52,6 +52,50 @@ async function cleanup(handle: ProcessHandle | undefined): Promise<void> {
   }
 }
 
+interface ControlledHandle {
+  readonly handle: ProcessHandle
+  release(): void
+  readonly killReasons: string[]
+}
+
+/** A launch handle whose exit status is fixed and whose settlement is released by the test. */
+function controlledHandle(exit: { readonly exitCode: number | null; readonly signal: NodeJS.Signals | null }): ControlledHandle {
+  let release!: () => void
+  const done = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const killReasons: string[] = []
+  let killed = false
+  const empty = { text: '', truncated: false }
+  const handle: ProcessHandle = {
+    child: { exitCode: exit.exitCode, signalCode: exit.signal } as unknown as ProcessHandle['child'],
+    done,
+    observed: {
+      stdout: { readFrom: (from: number) => ({ text: '', nextOffset: from, lossy: false }) },
+      stderr: { readFrom: (from: number) => ({ text: '', nextOffset: from, lossy: false }) },
+    },
+    wasKilled: () => killed,
+    killReason: () => killReasons.at(-1),
+    spawnError: () => undefined,
+    kill: (reason: string) => {
+      killed = true
+      killReasons.push(reason)
+    },
+    result: async () => {
+      await done
+      return {
+        exitCode: exit.exitCode,
+        signal: exit.signal,
+        timedOut: false,
+        aborted: false,
+        stdout: empty,
+        stderr: empty,
+      }
+    },
+  }
+  return { handle, release: () => release(), killReasons }
+}
+
 test('waitNiuJob resolves a settled foreground job with its result and removes the job record', { timeout: 10000 }, async () => {
   const root = makeTempDir()
   const fake = new FakeJobs()
@@ -241,6 +285,62 @@ test('waitNiuJob bounds its post-abort settlement wait by the terminate grace', 
   } finally {
     clearTimeout(timer)
     await cleanup(attached?.process())
+    removeTempDir(root)
+  }
+})
+
+test('job exit before close is reported as completed despite a late cancel', async () => {
+  const root = makeTempDir()
+  const fake = new FakeJobs()
+  const registry = asRegistry(fake)
+  const controlled = controlledHandle({ exitCode: 0, signal: null })
+  const exec = makeExec(new AbortController().signal)
+  try {
+    const attached = startNiuJob(registry, args, exec, specFor(root, 'ignored'), sandbox, { launch: () => controlled.handle })
+    assert.equal(registry.kill(attached.id, undefined, 'late stop'), 'requested')
+    controlled.release()
+    const view = await registry.wait(attached.id, 3000)
+    assert.equal(view.status, 'completed')
+    assert.equal(view.detail, 'exit code: 0')
+    assert.equal(view.exitCode, 0)
+    assert.deepEqual(controlled.killReasons, ['late stop'])
+  } finally {
+    removeTempDir(root)
+  }
+})
+
+test('signal-terminated job does not report exit code 0', async () => {
+  const root = makeTempDir()
+  const fake = new FakeJobs()
+  const registry = asRegistry(fake)
+  const controlled = controlledHandle({ exitCode: null, signal: 'SIGTERM' })
+  const exec = makeExec(new AbortController().signal)
+  try {
+    const attached = startNiuJob(registry, args, exec, specFor(root, 'ignored'), sandbox, { launch: () => controlled.handle })
+    controlled.release()
+    const view = await registry.wait(attached.id, 3000)
+    assert.equal(view.status, 'failed')
+    assert.equal(view.detail, 'signal: SIGTERM')
+    assert.equal(view.exitCode, undefined)
+  } finally {
+    removeTempDir(root)
+  }
+})
+
+test('job ending without an exit status or signal is reported as failed without an exit code', async () => {
+  const root = makeTempDir()
+  const fake = new FakeJobs()
+  const registry = asRegistry(fake)
+  const controlled = controlledHandle({ exitCode: null, signal: null })
+  const exec = makeExec(new AbortController().signal)
+  try {
+    const attached = startNiuJob(registry, args, exec, specFor(root, 'ignored'), sandbox, { launch: () => controlled.handle })
+    controlled.release()
+    const view = await registry.wait(attached.id, 3000)
+    assert.equal(view.status, 'failed')
+    assert.equal(view.detail, 'process ended without an exit status')
+    assert.equal(view.exitCode, undefined)
+  } finally {
     removeTempDir(root)
   }
 })
