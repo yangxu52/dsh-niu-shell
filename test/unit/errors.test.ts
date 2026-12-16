@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { SubprocessError } from '@deepseek-ai/dsh-subprocess'
-import { describeStartupError, toolAborted } from '@/tool/errors.js'
+import { toolAborted } from '@/contracts.js'
+import { describeStartupError } from '@/tool/errors.js'
 
 test('describeStartupError maps ENAMETOOLONG to the command length guidance', () => {
   const original = Object.assign(new Error('spawn ENAMETOOLONG'), { code: 'ENAMETOOLONG', syscall: 'spawn' })

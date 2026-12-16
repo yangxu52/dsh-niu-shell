@@ -10,9 +10,10 @@ import type { NiuRuntime } from '../runtime/locate.js'
 import { approveRequestedMode } from '../sandbox/approval.js'
 import { foregroundFacts, sandboxStartupFailure } from '../sandbox/outcome.js'
 import { confineArgv, standingPolicy, type ContextLike, type SandboxSupport } from '../sandbox/policy.js'
-import { describeStartupError, toolAborted } from './errors.js'
+import { toolAborted } from '../contracts.js'
+import { describeStartupError } from './errors.js'
 import { validateArgs } from './params.js'
-import type { NiuResult } from './types.js'
+import type { NiuResultValue } from './schema.js'
 
 export interface ExecuteNiuContext extends ContextLike {
   readonly logger?: { warn?(message: string): void }
@@ -39,7 +40,7 @@ function errorCode(error: unknown): string {
   return 'Error'
 }
 
-export async function executeNiu(options: ExecuteNiuOptions, rawArgs: unknown, exec: ToolRunContext): Promise<NiuResult> {
+export async function executeNiu(options: ExecuteNiuOptions, rawArgs: unknown, exec: ToolRunContext): Promise<NiuResultValue> {
   const { ctx, config, runtime, support } = options
   validateArgs(rawArgs)
   const args = rawArgs

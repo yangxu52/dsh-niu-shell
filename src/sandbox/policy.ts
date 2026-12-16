@@ -1,4 +1,4 @@
-import type { ConfinedArgv, RunnerFailureRule, SandboxExecutionPolicy, SandboxMode, SandboxPolicy, SandboxProvider } from '@deepseek-ai/dsh-sandbox'
+import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode, SandboxPolicy, SandboxProvider } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxFacts } from './types.js'
 
 export interface ContextLike {
@@ -9,33 +9,22 @@ export interface SandboxPolicyResolver {
   resolve(scope: { session?: unknown }): SandboxExecutionPolicy | undefined
 }
 
-export interface EscalationRequestLike {
-  readonly requestedMode: string
-  readonly justification: string
-  readonly effectiveMode: string
-  readonly subject: string
-}
+type SandboxModule = typeof import('@deepseek-ai/dsh-sandbox')
 
-export interface EscalationApprovalLike {
-  readonly approver: unknown
-  readonly agent: unknown
-  readonly callId: string
-  readonly toolName: string
-  readonly signal?: AbortSignal | undefined
-}
-
-export interface SandboxHelpers {
-  readonly ESCALATION_TARGETS: readonly SandboxMode[]
-  sandboxDenialMarker(mode: string): string
-  escalationHintMarker(subject: string): string
-  classifyRunnerFailure(exitCode: number | null, stderr: string, rules: readonly RunnerFailureRule[]): { readonly detail: string } | undefined
-  matchesSignature(exitCode: number | null, stderr: string, signatures: readonly string[]): boolean
-  isRunnerSpawnFailure(error: unknown, runnerProgram: string | undefined, workdir: string): boolean
-  readonly SandboxUnavailableError: new (mode: string, detail?: string) => Error
-  readonly SandboxEscalationError: new (message: string, code: string) => Error
-  validateEscalationArgs(sandboxPermissions: string | undefined, justification: string | undefined): void
-  approveEscalation(request: EscalationRequestLike, approval: EscalationApprovalLike): Promise<SandboxMode>
-  sandboxPermissionsDescription?(subject: string): string
+export type SandboxHelpers = Pick<
+  SandboxModule,
+  | 'ESCALATION_TARGETS'
+  | 'sandboxDenialMarker'
+  | 'escalationHintMarker'
+  | 'classifyRunnerFailure'
+  | 'matchesSignature'
+  | 'isRunnerSpawnFailure'
+  | 'SandboxUnavailableError'
+  | 'SandboxEscalationError'
+  | 'validateEscalationArgs'
+  | 'approveEscalation'
+> & {
+  readonly sandboxPermissionsDescription?: SandboxModule['sandboxPermissionsDescription']
 }
 
 export interface SandboxSupport {
@@ -69,7 +58,7 @@ let helpersPromise: Promise<SandboxHelpers> | undefined
 
 export function sandboxHelpers(): Promise<SandboxHelpers> {
   if (helpersPromise === undefined) {
-    helpersPromise = import('@deepseek-ai/dsh-sandbox').then((module) => module as unknown as SandboxHelpers)
+    helpersPromise = import('@deepseek-ai/dsh-sandbox').then((module) => module)
     helpersPromise.catch(() => {
       helpersPromise = undefined
     })
@@ -103,7 +92,7 @@ export function standingPolicy(ctx: ContextLike, agent: { readonly session?: unk
 export function notesFor(facts: SandboxFacts, h: SandboxHelpers, escalationModes: readonly string[]): string[] {
   if (facts.runnerFailed === true) return [runnerFailureMarker(facts.mode)]
   if (!facts.denied) return []
-  const notes = [h.sandboxDenialMarker(facts.mode)]
+  const notes = [h.sandboxDenialMarker(facts.mode as SandboxMode)]
   if (escalationModes.length > 0) notes.push(h.escalationHintMarker('command'))
   return notes
 }

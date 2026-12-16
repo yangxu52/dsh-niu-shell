@@ -5,13 +5,6 @@ export interface WorkingDirectoryService {
   ensure(agent: unknown, signal: AbortSignal): Promise<string>
 }
 
-export interface ResolveExecutionWorkdirOptions {
-  readonly workingDirectory: WorkingDirectoryService
-  readonly agent?: unknown
-  readonly signal: AbortSignal
-  readonly requested?: string | undefined
-}
-
 export function workdirProblem(workdir: string): string | undefined {
   let stats
   try {
@@ -30,16 +23,4 @@ export function resolveWorkdir(requested: string | undefined, sessionCwd: string
   if (requested === undefined) return sessionCwd
   if (!isAbsolute(requested)) return resolve(sessionCwd, requested)
   return requested
-}
-
-export function assertWorkdirUsable(workdir: string): void {
-  const problem = workdirProblem(workdir)
-  if (problem !== undefined) throw new Error(problem)
-}
-
-export async function resolveExecutionWorkdir(options: ResolveExecutionWorkdirOptions): Promise<string> {
-  const sessionCwd = options.agent === undefined ? process.cwd() : await options.workingDirectory.ensure(options.agent, options.signal)
-  const workdir = resolveWorkdir(options.requested, sessionCwd)
-  assertWorkdirUsable(workdir)
-  return workdir
 }

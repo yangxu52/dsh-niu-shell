@@ -44,26 +44,17 @@ export function quotedArgumentLength(arg: string): number {
   return length + 1
 }
 
-export function commandLengthProblem(command: string): string | undefined {
-  return command.length > MAX_COMMAND_CHARS ? TOO_LONG_GUIDANCE : undefined
-}
-
-export function commandLineLength(argv: readonly string[]): number {
+function commandLineLength(argv: readonly string[]): number {
   if (argv.length === 0) return 0
   let length = 0
   for (const arg of argv) length += quotedArgumentLength(arg)
   return length + argv.length - 1
 }
 
-export function commandLineFits(spec: CommandSpec): boolean {
+function commandLineFits(spec: CommandSpec): boolean {
   return commandLineLength([spec.program, ...spec.args]) <= WINDOWS_COMMAND_LINE_MAX - COMMAND_LINE_HEADROOM
 }
 
 export function commandLineProblem(spec: CommandSpec): string | undefined {
   return commandLineFits(spec) ? undefined : TOO_LONG_GUIDANCE
-}
-
-export function assertCommandLineFits(spec: CommandSpec): void {
-  const problem = commandLineProblem(spec)
-  if (problem !== undefined) throw new Error(problem)
 }

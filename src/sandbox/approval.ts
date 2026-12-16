@@ -1,4 +1,4 @@
-import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
+import type { EscalationApprover, SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { TOOL_NAME, type NiuArgs } from '../contracts.js'
 import type { ContextLike, SandboxHelpers, SandboxSupport } from './policy.js'
@@ -33,6 +33,7 @@ export async function approveRequestedMode(
       'SANDBOX_ESCALATION_UNAVAILABLE'
     )
   }
+  type ApprovalAgent = NonNullable<ApprovalExecution['agent']>
   return await h.approveEscalation(
     {
       requestedMode: sandboxPermissions,
@@ -41,7 +42,7 @@ export async function approveRequestedMode(
       subject: 'command',
     },
     {
-      approver: ctx.get('approval'),
+      approver: ctx.get('approval') as EscalationApprover<ApprovalAgent, string> | undefined,
       agent: exec.agent,
       callId: exec.callId,
       toolName: TOOL_NAME,

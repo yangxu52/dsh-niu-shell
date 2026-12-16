@@ -1,8 +1,6 @@
 import { subprocessSpawnFailure } from '@deepseek-ai/dsh-subprocess'
 import { TOO_LONG_GUIDANCE } from '../process/command-line.js'
 
-export { toolAborted } from '../contracts.js'
-
 const NOT_STARTED_CODES = new Set(['ENOENT', 'EACCES', 'EPERM', 'EFTYPE', 'EINVAL', 'UNKNOWN'])
 
 function guidanceFor(executable: string, permission: boolean): string {

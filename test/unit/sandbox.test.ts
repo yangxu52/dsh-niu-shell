@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
+import { SandboxEscalationError, SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox'
+import type { ConfinedArgv, ConfinedSandboxMode, SandboxEscalationErrorCode, SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { approveRequestedMode } from '@/sandbox/approval.js'
 import { classifySettled, foregroundFacts, jobDetailNote, runningSandboxFacts, sandboxStartupFailure, spawnFailureNote } from '@/sandbox/outcome.js'
@@ -8,19 +9,16 @@ import { REQUIRED_HELPERS, confineArgv, missingSandboxHelpers, notesFor, runnerF
 import type { ContextLike, SandboxHelpers, SandboxSupport } from '@/sandbox/policy.js'
 import type { ProcessResult } from '@/process/launch.js'
 
-class FakeUnavailableError extends Error {
+class FakeUnavailableError extends SandboxUnavailableError {
   constructor(mode: string, detail?: string) {
-    super(`sandbox unavailable: ${mode}${detail === undefined ? '' : `: ${detail}`}`)
-    this.name = 'SandboxUnavailableError'
+    super(mode as ConfinedSandboxMode, detail)
+    this.message = `sandbox unavailable: ${mode}${detail === undefined ? '' : `: ${detail}`}`
   }
 }
 
-class FakeEscalationError extends Error {
-  readonly code: string
+class FakeEscalationError extends SandboxEscalationError {
   constructor(message: string, code: string) {
-    super(message)
-    this.name = 'SandboxEscalationError'
-    this.code = code
+    super(message, code as SandboxEscalationErrorCode)
   }
 }
 

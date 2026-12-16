@@ -1,4 +1,4 @@
-import type { ConfinedArgv, SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
+import type { ConfinedArgv, ConfinedSandboxMode, SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { ProcessResult } from '../process/launch.js'
 import type { SandboxContext, SandboxHelpers, SandboxSupport } from './policy.js'
 import type { SandboxFacts } from './types.js'
@@ -53,7 +53,7 @@ export function foregroundFacts(
   const settled = classifySettled(result, wrap, policy, support)
   const h = support?.h
   if (settled.runnerFailure !== undefined && h !== undefined && policy !== undefined) {
-    throw new h.SandboxUnavailableError(policy.mode, settled.runnerFailure.detail)
+    throw new h.SandboxUnavailableError(policy.mode as ConfinedSandboxMode, settled.runnerFailure.detail)
   }
   if (settled.sandbox === undefined) return { result }
   return { result, sandbox: settled.sandbox }
@@ -64,7 +64,7 @@ export function sandboxStartupFailure(error: unknown, sandbox: SandboxContext, w
   const h: SandboxHelpers | undefined = support?.h
   if (wrap === undefined || h === undefined || policy === undefined) return undefined
   if (!h.isRunnerSpawnFailure(error, wrap.argv[0], workdir)) return undefined
-  return new h.SandboxUnavailableError(policy.mode, String(error))
+  return new h.SandboxUnavailableError(policy.mode as ConfinedSandboxMode, String(error))
 }
 
 export function jobDetailNote(result: ProcessResult, sandbox: SandboxContext): string {

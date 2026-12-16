@@ -1,12 +1,13 @@
 import { defineTool, type ParameterSchemaSpec, type ToolCallView, type ToolResult, type ToolResultView } from '@deepseek-ai/dsh-tools'
 import { parseExitStatus } from '@deepseek-ai/dsh-shell'
+import type { JobRegistry } from '@deepseek-ai/dsh-jobs'
 import { canPromoteOnTimeout, canRunInBackground, type NiuConfig } from '../config.js'
 import { executeNiu, type ExecuteNiuContext } from './execute.js'
 import { renderForegroundResult, renderPromoted } from './render.js'
 import { TOOL_NAME } from '../contracts.js'
 import { DESCRIPTION, UNAVAILABLE_DESCRIPTION, unavailableMessage, type RuntimeFailure } from '../prompt.js'
 import { OUTPUT_SCHEMA, type NiuResultValue } from './schema.js'
-import type { NiuArgs } from './params.js'
+import type { NiuArgs } from '../contracts.js'
 import type { NiuRuntime } from '../runtime/locate.js'
 import type { SandboxSupport } from '../sandbox/policy.js'
 
@@ -68,14 +69,14 @@ export interface BuildNiuToolOptions {
   readonly ctx: ExecuteNiuContext
   readonly config: NiuConfig
   readonly runtime: NiuRuntime
-  readonly jobs: unknown
+  readonly jobs: JobRegistry | undefined
   readonly support: SandboxSupport | undefined
 }
 
 export interface UnavailableToolOptions {
   readonly failure: RuntimeFailure
   readonly config: NiuConfig
-  readonly jobs: unknown
+  readonly jobs: JobRegistry | undefined
   readonly support: SandboxSupport | undefined
 }
 
@@ -120,10 +121,9 @@ function presentResult(rawArgs: unknown, result: ToolResult): ToolResultView | u
   const raw = block.text
   const args = rawArgs as unknown as NiuArgs
   const isBackground = args.run_in_background === true
-  const legacyValue = (result as { readonly value?: { readonly kind?: unknown } }).value
   const metaKind =
     typeof result.meta === 'object' && result.meta !== null && !Array.isArray(result.meta) ? (result.meta as { readonly kind?: unknown }).kind : undefined
-  const isPromoted = metaKind === 'promoted' || legacyValue?.kind === 'promoted'
+  const isPromoted = metaKind === 'promoted'
   if (isBackground || isPromoted || result.isError) {
     return {
       card: 'generic',
@@ -145,7 +145,7 @@ export function buildNiuTool(options: BuildNiuToolOptions) {
     parameters: buildParameters(options),
     output: outputDefinition(support),
     async execute(args, exec) {
-      return (await executeNiu({ ctx, config, runtime, support }, args, exec)) as NiuResultValue
+      return await executeNiu({ ctx, config, runtime, support }, args, exec)
     },
     presentCall,
     presentResult,

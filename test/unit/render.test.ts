@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { renderJobRead, ringDelta } from '@/jobs/render.js'
 import { renderForegroundResult, renderPromoted } from '@/tool/render.js'
-import type { ForegroundResult } from '@/tool/types.js'
+import type { ForegroundResult } from '@/contracts.js'
 
 function foreground(overrides: Partial<ForegroundResult> = {}): ForegroundResult {
   return {

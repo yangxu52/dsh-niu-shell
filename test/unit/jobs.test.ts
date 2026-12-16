@@ -4,11 +4,12 @@ import { test } from 'vitest'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type { JobId, JobRegistry, JobSpec } from '@deepseek-ai/dsh-jobs'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import * as sandboxModule from '@deepseek-ai/dsh-sandbox'
 import { startNiuJob, waitNiuJob } from '@/jobs/background.js'
 import { buildEnv } from '@/process/environment.js'
 import type { LaunchSpec, ProcessHandle } from '@/process/launch.js'
-import type { SandboxContext, SandboxHelpers } from '@/sandbox/policy.js'
-import type { NiuArgs } from '@/tool/params.js'
+import type { SandboxContext } from '@/sandbox/policy.js'
+import type { NiuArgs } from '@/contracts.js'
 import { FakeJobs } from '../helpers/fake-jobs.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 
@@ -75,7 +76,6 @@ function controlledHandle(exit: { readonly exitCode: number | null; readonly sig
       stderr: { readFrom: (from: number) => ({ text: '', nextOffset: from, lossy: false }) },
     },
     wasKilled: () => killed,
-    killReason: () => killReasons.at(-1),
     spawnError: () => undefined,
     kill: (reason: string) => {
       killed = true
@@ -175,7 +175,7 @@ test('promoted result carries sandbox notes and escalation hint', { timeout: 100
     },
     policy: { mode: 'workspace-write', workspaceRoot: root },
     support: {
-      h: {} as SandboxHelpers,
+      h: sandboxModule,
       available: true,
       escalationModes: ['workspace-write', 'danger-full-access'],
       notes: (facts) => {

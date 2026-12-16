@@ -7,7 +7,7 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-test('createTreeTerminator runs taskkill once on win32, keeps the first reason and fires grace once', async () => {
+test('createTreeTerminator runs taskkill once on win32 and fires grace once', async () => {
   const events: string[] = []
   let graceCalls = 0
   const terminator = createTreeTerminator({
@@ -32,7 +32,6 @@ test('createTreeTerminator runs taskkill once on win32, keeps the first reason a
     terminator.kill('timed out after 20ms')
     terminator.kill('tool call aborted')
     assert.equal(terminator.wasKilled(), true)
-    assert.equal(terminator.killReason(), 'timed out after 20ms')
     assert.deepEqual(events, ['taskkill:4242', 'child.kill:SIGKILL'])
     await delay(45)
     assert.deepEqual(events, ['taskkill:4242', 'child.kill:SIGKILL', 'child.kill:SIGKILL'])
@@ -69,7 +68,6 @@ test('createTreeTerminator uses child.kill off win32 and dispose cancels the gra
   assert.equal(graceCalls, 0)
   assert.deepEqual(events, ['SIGKILL'])
   terminator.kill('again')
-  assert.equal(terminator.killReason(), 'stopped')
   assert.deepEqual(events, ['SIGKILL'])
 })
 

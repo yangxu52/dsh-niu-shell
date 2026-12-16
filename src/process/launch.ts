@@ -36,7 +36,6 @@ export interface ProcessHandle {
     readonly stderr: { readFrom(fromByte: number): OutputRead }
   }
   wasKilled(): boolean
-  killReason(): string | undefined
   spawnError(): Error | undefined
   kill(reason: string): void
   result(): Promise<ProcessResult>
@@ -157,7 +156,6 @@ export function launchProcess(spec: LaunchSpec): ProcessHandle {
       stderr: { readFrom: (fromByte) => stderr.readFrom(fromByte) },
     },
     wasKilled: () => terminator.wasKilled(),
-    killReason: () => terminator.killReason(),
     spawnError: () => state.spawnError,
     kill: (reason) => terminator.kill(reason),
     result: async () => {

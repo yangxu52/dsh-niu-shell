@@ -163,7 +163,7 @@ async function waitForTool(
   assert.fail(`tool ${name} was not registered; logs:\n${fake.logs.join('\n')}`)
 }
 
-const sandboxHelpers = sandboxModule as unknown as SandboxHelpers
+const sandboxHelpers: SandboxHelpers = sandboxModule
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } {
   let resolve!: (value: T) => void

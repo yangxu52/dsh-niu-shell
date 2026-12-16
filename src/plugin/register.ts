@@ -1,5 +1,6 @@
 import type { Context, Fiber } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { JobRegistry } from '@deepseek-ai/dsh-jobs'
 import { DEFAULT_CONFIG, validateConfig, type NiuConfig } from '../config.js'
 import type { ExecuteNiuContext } from '../tool/execute.js'
 import { buildNiuTool, buildUnavailableTool } from '../tool/define.js'
@@ -76,7 +77,7 @@ export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}, optio
   }
 
   const buildDefinition = (support: SandboxSupport | undefined): ToolDefinition => {
-    const jobs = ctx.get('jobs')
+    const jobs = ctx.get('jobs') as JobRegistry | undefined
     return runtime === undefined
       ? buildUnavailableTool({ failure: failure ?? { detail: 'unknown error' }, config, jobs, support })
       : buildNiuTool({ ctx: execCtx, config, runtime, jobs, support })

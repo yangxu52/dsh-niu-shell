@@ -116,7 +116,6 @@ test('launchProcess times out, kills the process tree and has no surviving grand
     assert.equal(result.timedOut, true)
     assert.equal(result.aborted, false)
     assert.equal(handle.wasKilled(), true)
-    assert.match(handle.killReason() ?? '', /^timed out after 300ms$/)
     assert.notEqual(result.exitCode, 0)
     grandchildPid = Number(result.stdout.text.trim())
     assert.ok(Number.isInteger(grandchildPid) && grandchildPid > 0, `unexpected grandchild pid: ${result.stdout.text}`)
@@ -151,7 +150,7 @@ test('launchProcess aborts on AbortSignal and reports aborted', async () => {
     const result = await handle.result()
     assert.equal(result.aborted, true)
     assert.equal(result.timedOut, false)
-    assert.equal(handle.killReason(), 'tool call aborted')
+    assert.equal(handle.wasKilled(), true)
   } finally {
     if (handle !== undefined && handle.child.pid !== undefined) await waitForExit(handle.child.pid)
     removeTempDir(root)

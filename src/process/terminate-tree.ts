@@ -29,7 +29,6 @@ export interface TreeTerminatorOptions {
 export interface TreeTerminator {
   kill(reason: string): void
   wasKilled(): boolean
-  killReason(): string | undefined
   dispose(): void
 }
 
@@ -67,7 +66,6 @@ export function createTreeTerminator(options: TreeTerminatorOptions): TreeTermin
   const runTaskkillFor = options.runTaskkill ?? runTaskkill
   const platform = options.platform ?? process.platform
   let killed = false
-  let reason: string | undefined
   let timer: NodeJS.Timeout | undefined
   let disposed = false
 
@@ -98,10 +96,9 @@ export function createTreeTerminator(options: TreeTerminatorOptions): TreeTermin
     }
   }
 
-  const kill = (nextReason: string): void => {
+  const kill = (_reason: string): void => {
     if (disposed || killed) return
     killed = true
-    reason = nextReason
     const pid = options.child.pid
     if (platform === 'win32' && pid !== undefined) runTaskkillFor(pid, fallback)
     else fallback()
@@ -127,5 +124,5 @@ export function createTreeTerminator(options: TreeTerminatorOptions): TreeTermin
     }
   }
 
-  return { kill, wasKilled: () => killed, killReason: () => reason, dispose }
+  return { kill, wasKilled: () => killed, dispose }
 }

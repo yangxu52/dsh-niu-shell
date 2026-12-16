@@ -2,8 +2,6 @@ import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { MAX_COMMAND_CHARS, TOO_LONG_GUIDANCE } from '../process/command-line.js'
 import type { NiuArgs } from '../contracts.js'
 
-export type { NiuArgs } from '../contracts.js'
-
 const KNOWN_ARGUMENTS = new Set(['description', 'command', 'timeoutMs', 'workdir', 'run_in_background', 'sandbox_permissions', 'justification'])
 
 export function validateArgs(input: unknown): asserts input is NiuArgs {
