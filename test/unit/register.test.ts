@@ -122,6 +122,16 @@ test('applyNiu registers niu, adds the preference section and disposes the tool 
     assert.equal(presented?.card, 'terminal')
     if (presented?.card === 'terminal') assert.equal(presented.exitCode, 7)
 
+    const timedOut = definition.presentResult?.(
+      { command: 'sleep 5', description: 'Sleep' },
+      { content: [{ type: 'text', text: '(no output)\n[timed out after 1000ms]' }], isError: false }
+    )
+    assert.equal(timedOut?.card, 'terminal')
+    if (timedOut?.card === 'terminal') {
+      assert.equal(timedOut.exitCode, undefined)
+      assert.equal(timedOut.output, '(no output)\n[timed out after 1000ms]')
+    }
+
     fake.dispose()
     assert.equal(fake.tools.size, 0)
   } finally {

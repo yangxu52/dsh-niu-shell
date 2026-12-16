@@ -134,6 +134,8 @@ export function buildNiuTool(options: BuildNiuToolOptions) {
           content: [{ type: 'text', text: `\`\`\`console\n${raw.replace(/\n+$/, '')}\n\`\`\`` }],
         }
       }
+      const hasStatus = /\n(?:\[exit code: \d+\]|\[killed by signal: [^\]\n]+\])$/.test(raw)
+      if (!hasStatus) return { card: 'terminal', output: raw }
       const { body, ...exit } = parseExitStatus(raw)
       return { card: 'terminal', output: body, ...exit }
     },

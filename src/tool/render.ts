@@ -21,7 +21,7 @@ export function renderForegroundResult(result: ForegroundResult, notes: readonly
   if (result.stopped !== undefined) markers.push(`[stopped: ${result.stopped}]`)
   if (result.signal !== null) {
     markers.push(`[killed by signal: ${result.signal}]`)
-  } else if (result.exitCode !== 0) {
+  } else if (typeof result.exitCode === 'number' && result.exitCode !== 0) {
     markers.push(`[exit code: ${result.exitCode}]`)
   }
   if (markers.length === 0) return body

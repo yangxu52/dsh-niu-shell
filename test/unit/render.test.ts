@@ -62,6 +62,17 @@ test('renderForegroundResult reports timeout, stop and signal before exit status
   assert.equal(renderForegroundResult(foreground({ exitCode: 1, signal: null, stopped: 'test' })), 'hi\n[stopped: test]\n[exit code: 1]')
 })
 
+test('renderForegroundResult never emits an exit code marker when the exit code is unknown', () => {
+  assert.equal(
+    renderForegroundResult(foreground({ exitCode: null, signal: null, timedOut: true, timeoutMs: 1000, stdout: { text: '', truncated: false } })),
+    '(no output)\n[timed out after 1000ms]'
+  )
+  assert.equal(
+    renderForegroundResult(foreground({ exitCode: null, signal: null, stopped: 'killed', stdout: { text: '', truncated: false } })),
+    '(no output)\n[stopped: killed]'
+  )
+})
+
 test('renderForegroundResult puts sandbox notes first', () => {
   const result = foreground({ exitCode: 1, stdout: { text: '', truncated: false } })
   assert.equal(
