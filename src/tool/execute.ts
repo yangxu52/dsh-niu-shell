@@ -1,6 +1,6 @@
 import type { JobRegistry } from '@deepseek-ai/dsh-jobs'
 import { ToolArgsError, ToolContextUnavailableError, type ToolRunContext } from '@deepseek-ai/dsh-tools'
-import type { NiuConfig } from '../config.js'
+import { canPromoteOnTimeout, type NiuConfig } from '../config.js'
 import { startNiuJob, waitNiuJob } from '../jobs/background.js'
 import { assertCommandLineFits } from '../process/command-line.js'
 import { buildEnv } from '../process/environment.js'
@@ -113,7 +113,7 @@ export async function executeNiu(options: ExecuteNiuOptions, rawArgs: unknown, e
     return { kind: 'background', jobId: started.id, cwd: workdir }
   }
 
-  if (jobs !== undefined && config.promoteOnTimeout) {
+  if (jobs !== undefined && canPromoteOnTimeout(config, true)) {
     let attached
     try {
       attached = startNiuJob(jobs, args, exec, { ...baseSpec, timeoutMs: 0 }, sandbox, jobOptions)

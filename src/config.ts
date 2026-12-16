@@ -24,6 +24,14 @@ export const DEFAULT_CONFIG: NiuConfig = {
   promptGuidance: true,
 }
 
+export function canRunInBackground(config: Pick<NiuConfig, 'enableRunInBackground'>, jobsAvailable: boolean): boolean {
+  return config.enableRunInBackground !== false && jobsAvailable
+}
+
+export function canPromoteOnTimeout(config: Pick<NiuConfig, 'enableRunInBackground' | 'promoteOnTimeout'>, jobsAvailable: boolean): boolean {
+  return canRunInBackground(config, jobsAvailable) && config.promoteOnTimeout
+}
+
 export const Config = z.object({
   runtimePath: z.string().default(''),
   defaultTimeoutMs: z.natural().min(1).default(120000),

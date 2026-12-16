@@ -1,6 +1,6 @@
 import { defineTool, type ParameterSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { parseExitStatus } from '@deepseek-ai/dsh-shell'
-import type { NiuConfig } from '../config.js'
+import { canPromoteOnTimeout, canRunInBackground, type NiuConfig } from '../config.js'
 import { executeNiu, type ExecuteNiuContext } from './execute.js'
 import { renderForegroundResult, renderPromoted } from './render.js'
 import { DESCRIPTION, TOOL_NAME, UNAVAILABLE_DESCRIPTION, unavailableMessage, type RuntimeFailure } from '../prompt.js'
@@ -73,9 +73,9 @@ export interface BuildNiuToolOptions {
 
 export function buildNiuTool(options: BuildNiuToolOptions) {
   const { ctx, config, runtime, support } = options
-  const backgroundEnabled = config.enableRunInBackground !== false && options.jobs !== undefined
-  const background = backgroundEnabled
-  const promote = background && config.promoteOnTimeout
+  const jobsAvailable = options.jobs !== undefined
+  const background = canRunInBackground(config, jobsAvailable)
+  const promote = canPromoteOnTimeout(config, jobsAvailable)
   const permissionDescription = support?.h?.sandboxPermissionsDescription?.('command') ?? SANDBOX_PERMISSIONS_DESCRIPTION
 
   return defineTool({

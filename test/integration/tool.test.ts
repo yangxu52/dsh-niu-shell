@@ -191,6 +191,19 @@ test('promoteOnTimeout=false kills a timed-out foreground command even when jobs
   assert.match(renderForegroundResult(result), /\[timed out after 100ms\]/)
 })
 
+test('enableRunInBackground=false kills on timeout instead of promoting', { skip, timeout: 30000 }, async () => {
+  const jobs = new FakeJobs()
+  const h = harness(jobs)
+  const result = foregroundOf(
+    await h.run({ description: 'No background', command: 'sleep 5', timeoutMs: 100 }, { config: { enableRunInBackground: false, promoteOnTimeout: true } })
+  )
+  assert.equal(result.kind, 'foreground')
+  assert.equal(result.timedOut, true)
+  assert.equal(result.aborted, false)
+  assert.equal(jobs.size, 0)
+  assert.match(renderForegroundResult(result), /\[timed out after 100ms\]/)
+})
+
 test('aborting a job-backed foreground command cleans up the job', { skip, timeout: 30000 }, async () => {
   const jobs = new FakeJobs()
   const h = harness(jobs)
