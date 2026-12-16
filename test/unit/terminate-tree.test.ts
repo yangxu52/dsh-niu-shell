@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { createTreeTerminator, runTaskkill } from '../../dist/process/terminate-tree.js'
+import { test } from 'vitest'
+import { createTreeTerminator, runTaskkill } from '@/process/terminate-tree.js'
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))

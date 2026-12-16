@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { renderForegroundResult, renderJobRead, renderPromoted, ringDelta } from '../../dist/tool/render.js'
-import type { ForegroundResult } from '../../dist/tool/types.js'
+import { test } from 'vitest'
+import { renderForegroundResult, renderJobRead, renderPromoted, ringDelta } from '@/tool/render.js'
+import type { ForegroundResult } from '@/tool/types.js'
 
 function foreground(overrides: Partial<ForegroundResult> = {}): ForegroundResult {
   return {

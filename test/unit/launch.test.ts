@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import test from 'node:test'
-import { buildEnv } from '../../dist/process/environment.js'
-import { launchProcess } from '../../dist/process/launch.js'
-import type { LaunchSpec, ProcessHandle } from '../../dist/process/launch.js'
+import { test } from 'vitest'
+import { buildEnv } from '@/process/environment.js'
+import { launchProcess } from '@/process/launch.js'
+import type { LaunchSpec, ProcessHandle } from '@/process/launch.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 
 function launchNode(workdir: string, script: string, overrides: Partial<Omit<LaunchSpec, 'program' | 'args' | 'workdir'>> = {}): ProcessHandle {

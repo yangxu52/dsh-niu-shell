@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import { readFileSync, rmSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import test, { after, before } from 'node:test'
+import { afterAll, beforeAll, test } from 'vitest'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { JobId } from '@deepseek-ai/dsh-jobs'
-import { DEFAULT_CONFIG, type NiuConfig } from '../../dist/config.js'
-import { materializeBundledRuntime } from '../../dist/runtime/bundled.js'
-import type { NiuRuntime } from '../../dist/runtime/locate.js'
-import { executeNiu, type ExecuteNiuContext } from '../../dist/tool/execute.js'
-import type { NiuArgs } from '../../dist/tool/params.js'
-import { renderForegroundResult } from '../../dist/tool/render.js'
-import type { NiuResult } from '../../dist/tool/types.js'
+import { DEFAULT_CONFIG, type NiuConfig } from '@/config.js'
+import { materializeBundledRuntime } from '@/runtime/bundled.js'
+import type { NiuRuntime } from '@/runtime/locate.js'
+import { executeNiu, type ExecuteNiuContext } from '@/tool/execute.js'
+import type { NiuArgs } from '@/tool/params.js'
+import { renderForegroundResult } from '@/tool/render.js'
+import type { NiuResult } from '@/tool/types.js'
 import { FakeJobs } from '../helpers/fake-jobs.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 
@@ -18,14 +18,14 @@ const skip = process.env.DSH_NIU_IT !== '1'
 let root: string
 let runtime: NiuRuntime
 
-before(() => {
+beforeAll(() => {
   if (skip) return
   root = makeTempDir('dsh-niu-it-')
   const materialized = materializeBundledRuntime({ cacheRoots: [join(root, 'cache')] })
   runtime = { executable: materialized.executable, origin: 'bundled', version: materialized.niuVersion }
 })
 
-after(() => {
+afterAll(() => {
   if (!skip && root !== undefined) removeTempDir(root)
 })
 
@@ -93,7 +93,7 @@ test('niu runs the pnpm .cmd shim without cmd /c', { skip, timeout: 60000 }, asy
   const result = foregroundOf(await harness().run({ description: 'pnpm version', command: 'pnpm --version', timeoutMs: 60000 }))
   assert.equal(result.exitCode, 0, result.stderr.text)
   assert.match(result.stdout.text, /\d+\.\d+\.\d+/)
-  t.diagnostic(`pnpm --version => ${result.stdout.text.trim()}`)
+  await t.annotate(`pnpm --version => ${result.stdout.text.trim()}`, 'info')
 })
 
 test('quotes, dollar signs and backslashes reach niu argv verbatim', { skip, timeout: 30000 }, async () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { buildEnv } from '../../dist/process/environment.js'
+import { test } from 'vitest'
+import { buildEnv } from '@/process/environment.js'
 
 test('buildEnv strips ambient DSH_* names and sets the terminal defaults', () => {
   const base = {

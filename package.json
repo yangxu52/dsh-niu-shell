@@ -40,8 +40,7 @@
     "clean": "node scripts/clean.mjs",
     "build": "node scripts/clean.mjs && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
-    "build:test": "tsc -p tsconfig.test.json",
-    "test": "pnpm run build && pnpm run build:test && pnpm run typecheck && node --test \"test-dist/**/*.test.js\"",
+    "test": "pnpm run build && pnpm run typecheck && vitest run",
     "lint": "eslint . --cache",
     "lint:fix": "eslint . --fix --cache",
     "format": "prettier --experimental-cli --write .",
@@ -97,6 +96,7 @@
     "@deepseek-ai/dsh-jobs": "^0.3.0-rc.2",
     "@deepseek-ai/dsh-sandbox": "0.3.0-rc.2",
     "@deepseek-ai/dsh-shell": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.2",
     "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
     "@deepseek-ai/schemastery": "3.20.0",
     "@eslint/js": "^10.0.1",
@@ -111,7 +111,8 @@
     "prettier": "^3.10.3",
     "rimraf": "^6.1.4",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
   },
   "publishConfig": {
     "access": "public",

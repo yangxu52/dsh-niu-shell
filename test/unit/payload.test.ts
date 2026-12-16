@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import test from 'node:test'
-import { assertSafePayloadPath, readPayloadManifest, sha256Hex, validatePayloadManifest, verifyPayloadBlobs } from '../../dist/runtime/payload.js'
+import { test } from 'vitest'
+import { assertSafePayloadPath, readPayloadManifest, sha256Hex, validatePayloadManifest, verifyPayloadBlobs } from '@/runtime/payload.js'
 import { writeFixturePayload } from '../helpers/payload-fixture.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 

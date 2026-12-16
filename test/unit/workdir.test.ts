@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import test from 'node:test'
-import { resolveExecutionWorkdir, resolveWorkdir, workdirProblem } from '../../dist/process/workdir.js'
-import type { WorkingDirectoryService } from '../../dist/process/workdir.js'
+import { test } from 'vitest'
+import { resolveExecutionWorkdir, resolveWorkdir, workdirProblem } from '@/process/workdir.js'
+import type { WorkingDirectoryService } from '@/process/workdir.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 
 test('workdirProblem reports missing directories, non-directories and usable directories', () => {

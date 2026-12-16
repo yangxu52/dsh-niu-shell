@@ -15,7 +15,7 @@ export default defineConfig([
       },
     },
   },
-  globalIgnores(['**/dist', '**/test-dist', '**/node_modules', '**/coverage', '**/vendor', '**/.tmp']),
+  globalIgnores(['**/dist', '**/node_modules', '**/coverage', '**/vendor', '**/.tmp']),
   pluginJs.configs.recommended,
   tsEslint.configs.recommended,
   eslintPluginPrettierRecommended,

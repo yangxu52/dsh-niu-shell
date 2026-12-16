@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import test from 'node:test'
-import { locateRuntime } from '../../dist/runtime/locate.js'
+import { test } from 'vitest'
+import { locateRuntime } from '@/runtime/locate.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 
 test('locateRuntime uses a valid configured niu.exe without touching the bundled runtime', () => {

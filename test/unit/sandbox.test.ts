@@ -1,19 +1,11 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { test } from 'vitest'
 import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
-import { approveRequestedMode } from '../../dist/sandbox/approval.js'
-import { classifySettled, foregroundFacts, jobDetailNote, sandboxStartupFailure, spawnFailureNote } from '../../dist/sandbox/outcome.js'
-import {
-  REQUIRED_HELPERS,
-  confineArgv,
-  missingSandboxHelpers,
-  notesFor,
-  runnerFailureMarker,
-  sandboxSupport,
-  standingPolicy,
-} from '../../dist/sandbox/policy.js'
-import type { ContextLike, SandboxHelpers, SandboxSupport } from '../../dist/sandbox/policy.js'
-import type { ProcessResult } from '../../dist/process/launch.js'
+import { approveRequestedMode } from '@/sandbox/approval.js'
+import { classifySettled, foregroundFacts, jobDetailNote, sandboxStartupFailure, spawnFailureNote } from '@/sandbox/outcome.js'
+import { REQUIRED_HELPERS, confineArgv, missingSandboxHelpers, notesFor, runnerFailureMarker, sandboxSupport, standingPolicy } from '@/sandbox/policy.js'
+import type { ContextLike, SandboxHelpers, SandboxSupport } from '@/sandbox/policy.js'
+import type { ProcessResult } from '@/process/launch.js'
 
 class FakeUnavailableError extends Error {
   constructor(mode: string, detail?: string) {

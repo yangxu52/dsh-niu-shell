@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import test from 'node:test'
+import { test } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PromptSection } from '@deepseek-ai/dsh-system-prompt'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { applyNiu } from '../../dist/plugin/register.js'
+import { applyNiu } from '@/plugin/register.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 
 interface FakeContext {

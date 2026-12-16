@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import test from 'node:test'
-import { defaultBundledPayloadDir, defaultCacheRoots, materializeBundledRuntime, materializePayload } from '../../dist/runtime/bundled.js'
-import { readPayloadManifest } from '../../dist/runtime/payload.js'
+import { test } from 'vitest'
+import { defaultBundledPayloadDir, defaultCacheRoots, materializeBundledRuntime, materializePayload } from '@/runtime/bundled.js'
+import { readPayloadManifest } from '@/runtime/payload.js'
 import { writeFixturePayload } from '../helpers/payload-fixture.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 

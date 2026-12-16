@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import test from 'node:test'
+import { test } from 'vitest'
 import { fileURLToPath } from 'node:url'
-import { readPayloadManifest, verifyPayloadBlobs } from '../../dist/runtime/payload.js'
+import { readPayloadManifest, verifyPayloadBlobs } from '@/runtime/payload.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/vendor-payload.mjs', import.meta.url))

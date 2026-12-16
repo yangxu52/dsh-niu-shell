@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { test } from 'vitest'
 import {
   COMMAND_LINE_HEADROOM,
   MAX_COMMAND_CHARS,
@@ -10,7 +10,7 @@ import {
   commandLineFits,
   commandLineLength,
   commandLineProblem,
-} from '../../dist/process/command-line.js'
+} from '@/process/command-line.js'
 
 test('the command text budget is 32000 characters', () => {
   assert.equal(MAX_COMMAND_CHARS, 32000)

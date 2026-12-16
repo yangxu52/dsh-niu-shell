@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import test from 'node:test'
-import { OutputStreamBuffer } from '../../dist/process/output.js'
+import { test } from 'vitest'
+import { OutputStreamBuffer } from '@/process/output.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 
 test('small UTF-8 output stays in memory and never creates a spill file', () => {

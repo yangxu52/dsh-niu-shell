@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { validateArgs } from '../../dist/tool/params.js'
+import { test } from 'vitest'
+import { validateArgs } from '@/tool/params.js'
 
 const base = { description: 'Say hi', command: 'echo hi' }
 

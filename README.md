@@ -123,7 +123,7 @@ Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA 'dsh-niu-shell')
 ```powershell
 pnpm install
 pnpm test
-$env:DSH_NIU_IT = '1'; node --test 'test-dist/integration/*.test.js'   # 需先由 pnpm test 构建 test-dist
+$env:DSH_NIU_IT = '1'; pnpm test
 pnpm run lint
 pnpm run format:check
 pnpm pack
