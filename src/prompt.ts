@@ -4,8 +4,8 @@ export const TOOL_NAME = 'niu'
 
 export const DESCRIPTION =
   'Execute a bash command with niu, a native Windows GNU Bash 5.3 runtime without a PTY. ' +
-  'Prefer niu for shell work: pipelines, loops, scripts, Unix tools, git, builds and tests. ' +
-  'Use pwsh for PowerShell-specific tasks. Each call is a fresh process in the session working directory: ' +
+  'On this Windows host, niu is the default shell tool for bash-like command-line work: pipelines, loops, scripts, Unix tools, git, builds and tests. ' +
+  'Use pwsh only for PowerShell-specific tasks. Each call is a fresh process in the session working directory: ' +
   'cd, export and shell functions do not persist, and rc files or plugins do not load — pass workdir instead of cd. ' +
   'Returns stdout and stderr; long output is truncated to its tail and the full output is saved to a reported file. ' +
   'Non-zero exits are reported as `[exit code: N]` results, not tool errors. ' +
@@ -19,7 +19,7 @@ export const DESCRIPTION =
 
 export const PROMPT_SECTION = [
   '## Shell choice (niu)',
-  'On this Windows host, use the `niu` tool for bash syntax, pipes, loops, scripts, Unix tooling, git, builds, tests and other command-line work. Use `pwsh` for PowerShell-specific tasks such as .NET, registry, services, CIM/WMI and remoting.',
+  'On this Windows host, use `niu` as the default shell tool. Use it for bash syntax, pipes, loops, scripts, Unix tooling, git, builds, tests, and other command-line work that does not specifically require PowerShell. Call `pwsh` only when the task needs PowerShell itself (.NET, registry, services, CIM/WMI, remoting); do not choose `pwsh` merely to launch git, node, pnpm, rg, or a POSIX script.',
   'Pass the whole script as `command`; do not wrap it in `bash -lc`. Each call starts a fresh process, so pass `workdir` instead of relying on `cd` to persist.',
 ].join('\n')
 

@@ -103,6 +103,8 @@ test('applyNiu registers niu, adds the preference section and disposes the tool 
     assert.equal(fake.sections[0]?.order, 1005)
     assert.equal(fake.sections[0]?.interpolate, false)
     assert.match(String(fake.sections[0]?.text), /Shell choice \(niu\)/)
+    assert.match(String(fake.sections[0]?.text), /use `niu` as the default shell tool/)
+    assert.match(definition.description, /niu is the default shell tool/)
     assert.ok(
       fake.logs.some((line) => line.startsWith('info:niu: using config runtime at ') && line.includes(executable)),
       fake.logs.join('\n')
