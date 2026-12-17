@@ -1,27 +1,35 @@
 import { MAX_COMMAND_CHARS } from './process/command-line.js'
 
-const SHELL_CHOICE =
-  'On this Windows host, niu is the default shell tool for bash-like command-line work: pipelines, loops, scripts, Unix tools, git, builds and tests. ' +
-  'Use pwsh only when the task specifically needs PowerShell (.NET, registry, services, CIM/WMI, remoting); do not choose pwsh merely to launch git, node, pnpm, rg, or a POSIX script.'
-
-export const DESCRIPTION =
-  'Execute a bash command with niu, a native Windows GNU Bash 5.3 runtime without a PTY. ' +
-  `${SHELL_CHOICE} Each call is a fresh process in the session working directory: ` +
-  'cd, export and shell functions do not persist, and rc files or plugins do not load — pass workdir instead of cd. ' +
-  'Returns stdout and stderr; long output is truncated to its tail, and the complete output is saved to a reported file up to the spill limit (a capped spill is reported as a saved prefix, not the full output). ' +
-  'Non-zero exits are reported as `[exit code: N]` results, not tool errors. ' +
-  'POSIX paths such as `/c/...` and Windows-native paths are accepted; pwd prints `/c/...` while native children receive ' +
-  '`C:\\...`, so do not compare path strings with the command input. Common Unix tools, git and rg resolve to the bundled ' +
-  `Windows-native builds; use full executable paths for stock tools. A command is limited to about ${MAX_COMMAND_CHARS} ` +
-  'characters; write longer scripts to a file and run that file. Commands may run under a DSH file sandbox; a blocked ' +
-  'operation is reported as `[sandbox: file access denied under <mode> mode]`, a policy denial: do not retry another way. ' +
-  '`/tmp` is shell-only: native code and DSH read/grep/glob/edit do not translate it (they see `<current drive>:\\tmp`); ' +
-  'run `cygpath -w /tmp/...` or use `$TEMP` for a native path. Provide `description` before `command` in the arguments.'
+export const DESCRIPTION = [
+  'Execute a Bash command or script with `niu`, a native Windows GNU Bash 5.3 runtime without a PTY. ' +
+    'Pass the whole script in `command`; it is sent as one argument to `niu.exe -c`, not through `bash -lc`.',
+  'Each call starts a fresh process in the session working directory, or in `workdir` when provided. ' +
+    'For the default directory, omit `workdir` and do not prefix the command with `cd <session-directory> && ...`; run it directly. ' +
+    '`workdir` is only for starting in another existing, accessible directory (relative paths resolve from the session directory; ' +
+    'absolute paths are accepted), is validated before launch, and is reported as `cwd`. ' +
+    'Use `cd` only within one command to change directories for subsequent commands; it may enter a directory created earlier ' +
+    'in that command, but `cd`, `export`, and shell functions do not persist across calls, and rc files or plugins do not load.',
+  'The runtime provides Bash builtins and bundled `winuxcmd` applets; Git and ripgrep are also bundled as separate native tools. ' +
+    'Use `command -v <name>` to check availability or `compgen -c` to list command names exposed by Bash. ' +
+    'Other executables invoked by name depend on the inherited host `PATH`; do not assume they are bundled.',
+  'Returns stdout, stderr, and the exit code; non-zero exits are normal `[exit code: N]` results, not tool errors. ' +
+    'Long output retains its tail in the result; spill files hold output up to the configured spill limit, and a capped spill ' +
+    'is reported as a saved prefix, not the complete output. ' +
+    'Timeouts use the configured default unless overridden; requested timeouts above the configured maximum are clamped. ' +
+    'On timeout, the command moves to a background job only when background execution and timeout promotion are enabled and ' +
+    'a jobs service is available; otherwise its process tree is terminated.',
+  'POSIX paths such as `/c/...` and Windows-native paths are accepted; `pwd` prints `/c/...` while native children receive ' +
+    '`C:\\...`, so do not compare path strings literally with the command input. `/tmp` is shell-only: native code and DSH ' +
+    'read/grep/glob/edit see `<current drive>:\\tmp`; use `cygpath -w /tmp/...` or `$TEMP` when passing a path to native ' +
+    'programs. A `[sandbox: file access denied under <mode> mode]` result is a policy denial: do not work around it. ' +
+    'If the result explicitly offers an escalation path, retry the same command once through that path; otherwise do not retry. ' +
+    `Commands are limited to about ${MAX_COMMAND_CHARS} characters; write longer scripts to a file and run that file. ` +
+    'Provide `description` before `command` in the arguments.',
+].join('\n\n')
 
 export const PROMPT_SECTION = [
   '## Shell choice (niu)',
-  SHELL_CHOICE,
-  'Pass the whole script as `command`; do not wrap it in `bash -lc`. Each call starts a fresh process, so pass `workdir` instead of relying on `cd` to persist.',
+  'When the `niu` tool is available to the current agent, use it by default for bash-like command-line work on this Windows host: pipelines, loops, scripts, Unix utilities, git, builds and tests. Use `pwsh` only when the task specifically requires PowerShell semantics or APIs (for example, .NET, registry, services, CIM/WMI, remoting); do not use it merely as a generic command launcher.',
 ].join('\n')
 
 export const UNAVAILABLE_DESCRIPTION =

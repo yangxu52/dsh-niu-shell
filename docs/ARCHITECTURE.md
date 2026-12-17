@@ -236,16 +236,16 @@ spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-s
 
 ## 10. 系统提示与技能边界
 
-- `promptGuidance !== false` 时，通过 `ctx.systemPrompt.section(...)` 注入英文提示段，名称为 `tool:niu`，顺序为 `getSectionOrder('TOOL_PWSH') + 5`。提示段正文与工具 `DESCRIPTION` 共用同一 `SHELL_CHOICE` 常量：
+- `promptGuidance !== false` 时，通过 `ctx.systemPrompt.section(...)` 注入独立英文系统段，名称为 `tool:niu`，顺序为 `getSectionOrder('TOOL_PWSH') + 5`，`interpolate: false`。该段只负责 Shell 选择；独立系统段不随工具作用域隐藏，因此以工具可用性条件开头：
 
 ```text
 ## Shell choice (niu)
-On this Windows host, niu is the default shell tool for bash-like command-line work: pipelines, loops, scripts, Unix tools, git, builds and tests. Use pwsh only when the task specifically needs PowerShell (.NET, registry, services, CIM/WMI, remoting); do not choose pwsh merely to launch git, node, pnpm, rg, or a POSIX script.
-Pass the whole script as `command`; do not wrap it in `bash -lc`. Each call starts a fresh process, so pass `workdir` instead of relying on `cd` to persist.
+When the `niu` tool is available to the current agent, use it by default for bash-like command-line work on this Windows host: pipelines, loops, scripts, Unix utilities, git, builds and tests. Use `pwsh` only when the task specifically requires PowerShell semantics or APIs (for example, .NET, registry, services, CIM/WMI, remoting); do not use it merely as a generic command launcher.
 ```
 
+- `DESCRIPTION` 是工具定义的执行契约，与系统段职责分离：说明整段脚本作为单 argv 传入、不套 `bash -lc`、新进程与 `workdir`/`cd` 语义、Bash builtin/`winuxcmd` applet 与外部程序发现、输出/spill、超时、路径与 `/tmp`、沙箱策略及升级路径、命令长度与参数顺序；不再重复默认 Shell 选择。
 - `promptGuidance=false` 时不注入任何提示段：运行时可用时不注入 `PROMPT_SECTION`，运行时不可用时也不注入 `UNAVAILABLE_SECTION`。
-- 运行时不可用且 `promptGuidance` 未禁用时，提示段改为建议使用 `pwsh`；`DESCRIPTION` 使用 `SHELL_CHOICE` 说明默认 shell 选择，并补充不持久状态、输出截断与沙箱等行为。
+- 运行时不可用且 `promptGuidance` 未禁用时，提示段改为建议使用 `pwsh`；`DESCRIPTION` 使用 `UNAVAILABLE_DESCRIPTION` 说明运行时不可用与恢复建议。
 - 插件不注册 skill：不包含 `skill/` 目录、skill 加载模块、`registerSkill` 配置或 `ctx.inject(['skills'])` 分支。
 - 工具注册、提示段与事件监听在插件释放时清理。
 

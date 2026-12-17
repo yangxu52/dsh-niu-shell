@@ -205,8 +205,10 @@ test('applyNiu registers niu, adds the preference section and disposes the tool 
     assert.equal(fake.sections[0]?.order, 1005)
     assert.equal(fake.sections[0]?.interpolate, false)
     assert.match(String(fake.sections[0]?.text), /Shell choice \(niu\)/)
-    assert.match(String(fake.sections[0]?.text), /niu is the default shell tool/)
-    assert.match(definition.description, /niu is the default shell tool/)
+    assert.match(String(fake.sections[0]?.text), /When the `niu` tool is available to the current agent/)
+    assert.match(String(fake.sections[0]?.text), /use it by default for bash-like command-line work/)
+    assert.doesNotMatch(definition.description, /default shell tool/)
+    assert.ok(definition.description.includes('do not prefix the command with `cd <session-directory> && ...`'))
     assert.ok(
       fake.logs.some((line) => line.startsWith('info:niu: using config runtime at ') && line.includes(executable)),
       fake.logs.join('\n')
@@ -242,7 +244,7 @@ test('applyNiu registers niu, adds the preference section and disposes the tool 
   }
 })
 
-test('tool description and prompt section agree on the default-shell wording', { timeout: 10000 }, async () => {
+test('tool description owns execution contract while the prompt section owns shell choice', { timeout: 10000 }, async () => {
   const root = makeTempDir()
   const fake = makeFakeContext(root)
   try {
@@ -250,10 +252,15 @@ test('tool description and prompt section agree on the default-shell wording', {
     writeFileSync(executable, 'MZ')
     applyNiu(fake.ctx, { runtimePath: executable })
     const definition = await waitForTool(fake, 'niu')
-    const wording =
-      'On this Windows host, niu is the default shell tool for bash-like command-line work: pipelines, loops, scripts, Unix tools, git, builds and tests.'
-    assert.ok(definition.description.includes(wording), definition.description)
-    assert.ok(String(fake.sections[0]?.text).includes(wording), String(fake.sections[0]?.text))
+    const section = String(fake.sections[0]?.text)
+    assert.match(section, /When the `niu` tool is available to the current agent/)
+    assert.match(section, /use it by default for bash-like command-line work/)
+    assert.doesNotMatch(section, /bash -lc|workdir/)
+    assert.doesNotMatch(definition.description, /default shell tool/)
+    assert.ok(definition.description.includes('do not prefix the command with `cd <session-directory> && ...`'))
+    assert.match(definition.description, /change directories for subsequent commands/)
+    assert.match(definition.description, /Timeouts use the configured default unless overridden/)
+    assert.match(definition.description, /retry the same command once through that path; otherwise do not retry/)
     fake.dispose()
     assert.equal(fake.tools.size, 0)
   } finally {
@@ -271,7 +278,8 @@ test('promptGuidance=false suppresses every prompt section', { timeout: 10000 },
       writeFileSync(executable, 'MZ')
       applyNiu(ready.ctx, { runtimePath: executable, promptGuidance: false })
       const definition = await waitForTool(ready, 'niu')
-      assert.match(definition.description, /niu is the default shell tool/)
+      assert.match(definition.description, /native Windows GNU Bash 5\.3/)
+      assert.doesNotMatch(definition.description, /default shell tool/)
       assert.equal(ready.sections.length, 0)
       ready.dispose()
       assert.equal(ready.tools.size, 0)
