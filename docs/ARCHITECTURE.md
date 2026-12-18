@@ -4,7 +4,7 @@
 
 `dsh-niu-shell` 为 DeepSeek Harness（DSH，Windows x64）提供 `niu` 工具：通过随插件内置的 Niubash（GNU Bash 5.3，Windows 原生实现，无 MSYS 层）执行 bash 命令。`niu` 与内置 `pwsh` 并存，不改变 `pwsh` 的注册与行为。
 
-- 平台为 `win32` + `x64`；DSH 版本范围为 `>=0.3.0-rc.1 <=0.4.0`，Node 引擎范围为 `^24.22.3 || >=26.13.1`。
+- 平台为 `win32` + `x64`；DSH 版本范围为 `>=0.3.0-rc.1 <0.4.0`，Node 引擎范围为 `^24.22.3 || >=26.13.1`。
 - 插件通过 profile 的 bundle 机制安装，不修改 DSH 安装目录。
 - 插件不是 `ShellExecutor` seam 提供者，不替换 DSH 的内置 shell 执行器组合。
 - 运行时只来自显式 `runtimePath` 或随包内置的 niu 1.5.7；不探测环境变量、`PATH`、标准安装目录、Git Bash 或 WSL。
@@ -58,7 +58,7 @@
 - `package.json` 声明 `os: ["win32"]`、`cpu: ["x64"]`；插件 `apply` 检查 `process.platform === 'win32'`，其他平台不注册工具与提示段。
 - 通过 profile 的 bundle 机制安装；`cordis.patch.yml` 插入插件行 `{ id: niu, name: 'dsh-niu-shell', config: {} }`。
 - DSH 调用接口为 `inject = ['tools', 'systemPrompt', 'workingDirectory']`；`jobs`、`sandbox`、`sandboxPolicy`、`shellEnv` 与 `approval` 通过 `ctx.get(...)` 读取，并在可用时通过 `ctx.inject(...)` 触发能力刷新。
-- `peerDependencies` 列出宿主包；`peerDependenciesMeta` 将 `cordis`、`dsh-sandbox`、`dsh-tools`、`dsh-shell`、`schemastery` 标为 optional，`dsh-llm` 与 `dsh-subprocess` 未标 optional；运行时仍静态导入 `dsh-llm`、`dsh-tools`、`dsh-subprocess`、`dsh-shell`（`parseExitStatus`）与 `schemastery`，这些包由 DSH 宿主提供。类型检查与测试所需的 `@deepseek-ai/*` 版本固定在 devDependencies，并随宿主共享模块实例。
+- `peerDependencies` 列出宿主包；`peerDependenciesMeta` 将 `cordis`、`dsh-sandbox`、`dsh-tools`、`dsh-shell`、`schemastery` 标为 optional，`dsh-llm` 与 `dsh-subprocess` 未标 optional；运行时仍静态导入 `dsh-llm`、`dsh-tools`、`dsh-subprocess`、`dsh-shell`（`parseExitStatus`）与 `schemastery`，这些包由 DSH 宿主提供。DSH 包的 peer 范围使用 `^0.3.0-rc.2 || ^0.3.1-rc.1`，每个分支都在对应版本线上显式保留预发布，且不会匹配任何 0.4.0 版本。类型检查与测试所需的 `@deepseek-ai/*` 版本固定在 devDependencies，并随宿主共享模块实例。
 
 ## 5. 运行时
 
@@ -425,7 +425,7 @@ scripts：
 
 ## 15. 依据
 
-- DSH 0.3.0-rc.2 的文档与实现：`docs/shell.md`、`docs/tool-catalog.md`、`docs/config-catalog.md`、`packages/shell/*`，以及安装目录中 `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-jobs`、`@deepseek-ai/dsh-sandbox`、`@deepseek-ai/dsh-system-prompt` 的类型声明；package.json 的 DSH 版本范围声明为 `>=0.3.0-rc.1 <=0.4.0`。
+- DSH 0.3.0-rc.2 的文档与实现：`docs/shell.md`、`docs/tool-catalog.md`、`docs/config-catalog.md`、`packages/shell/*`，以及安装目录中 `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-jobs`、`@deepseek-ai/dsh-sandbox`、`@deepseek-ai/dsh-system-prompt` 的类型声明；package.json 的 DSH 版本范围声明为 `^0.3.0-rc.1 || ^0.3.1-rc.1`。
 - 安装版 `@deepseek-ai/dsh-bash-sandbox` 的 README 与源码：`danger-full-access` 不咨询 provider，结果携带 `sandbox: { mode, denied: false }`（无 `enforcement` 字段）；受限运行才带 `enforcement` 事实。本插件的 `danger-full-access` 结果形态与之保持一致。
 - DSH 插件实践与配置文档：`docs/plugin-development.md`、`docs/host-plugin.md`、`docs/practices.md`、`docs/configuration.md`。
 - Niubash 1.5.7（GNU Bash 5.3、winuxcmd 183 个 applet、niugit 2.56.0）及其附带许可证。

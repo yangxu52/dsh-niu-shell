@@ -19,7 +19,7 @@
 ## 兼容性
 
 - 系统：仅支持 `Windows x64`
-- DSH 版本：`>=0.3.0-rc.1` 且 `<=0.4.0`（已在 `0.3.0-rc.2` 上完成验证）
+- DSH 版本：`>=0.3.0-rc.1` 且 `<0.4.0`（已在 `0.3.0-rc.x` 上完成验证）
 
 ## 🚀 快速开始
 
@@ -321,7 +321,7 @@ A：取决于 `promoteOnTimeout` 配置：
 
 [windows-badge]: https://img.shields.io/badge/platform-Windows%20x64-0078D4?logo=windows&logoColor=white
 [windows-link]: #兼容性
-[dsh-badge]: https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.1%20%3C%3D0.4.0-4B8BBE
+[dsh-badge]: https://img.shields.io/badge/DSH-0.3.x-4B8BBE
 [dsh-link]: #兼容性
 [license-badge]: https://img.shields.io/badge/license-Apache--2.0-blue
 [license-link]: ./LICENSE
