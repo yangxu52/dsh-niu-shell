@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.2.1](https://github.com/yangxu52/dsh-niu-shell/compare/v0.2.0...v0.2.1) (2026-12-18)
+
+**更新重点 Highlight**
+
+本版本重写 `niu` 的工具描述与系统提示段：明确每次调用已在会话工作目录（或 `workdir`）启动，避免重复 `cd`，补充 Bash 内建命令、`winuxcmd` applet、Git/ripgrep 及外部 `PATH` 的发现边界，并保留超时、spill、路径与沙箱等执行契约。同时将 DSH 兼容范围收紧到 0.3.x（`>=0.3.0-rc.1 <0.4.0`），开发依赖迁入 pnpm catalog 并升至 0.3.0-rc.3，pnpm 升至 12.29.0。
+
+This release rewrites the `niu` tool description and system prompt section: each call already starts in the session working directory (or `workdir`), redundant leading `cd` is discouraged, and command discovery covers Bash builtins, bundled `winuxcmd` applets, Git/ripgrep, and the external `PATH` boundary. The contract for timeouts, spill output, paths, and sandbox escalation is retained. DSH compatibility is narrowed to the 0.3.x line (`>=0.3.0-rc.1 <0.4.0`), development dependencies move into the pnpm catalog with a 0.3.0-rc.3 bump, and pnpm is upgraded to 12.29.0.
+
+- **提示词与执行契约 / Prompt and execution contract**: 系统提示段只保留带可用性条件的默认 Shell 选择；工具描述统一说明 `workdir`/`cd`、命令发现、输出与 spill、超时、路径与沙箱升级等执行契约。
+- **Prompt and execution contract**: The system section keeps only the conditional default-shell choice; the tool description covers `workdir`/`cd`, command discovery, output and spill, timeouts, paths, and sandbox escalation.
+- **兼容性与工具链 / Compatibility and toolchain**: DSH 兼容范围收紧为 `>=0.3.0-rc.1 <0.4.0`；`@deepseek-ai/*` 开发依赖迁入 pnpm catalog 并升级到 0.3.0-rc.3（Cordis 4.2.1、Schemastery 3.20.1），pnpm 升至 12.29.0。
+- **Compatibility and toolchain**: DSH support is narrowed to `>=0.3.0-rc.1 <0.4.0`; `@deepseek-ai/*` dev dependencies move into the pnpm catalog and upgrade to 0.3.0-rc.3 (Cordis 4.2.1, Schemastery 3.20.1), with pnpm 12.29.0.
+
+---
+
+### Features
+
+- refine niu shell prompt guidance ([a251534](https://github.com/yangxu52/dsh-niu-shell/commit/a251534dbc9e964200dca9be85ad09f5ef92fde0))
+
+### Bug Fixes
+
+- restrict DSH compatibility to 0.3.x prerelease lines ([2e026b7](https://github.com/yangxu52/dsh-niu-shell/commit/2e026b72a6b9d013328178e7f831ec0d7cc669b8))
+
+### Miscellaneous Chores
+
+- bump [@deepseek-ai](https://github.com/deepseek-ai) dependencies to 0.3.0-rc.3 ([9608086](https://github.com/yangxu52/dsh-niu-shell/commit/9608086bca007e66ffcf165e26ded10e23c18a27))
+- bump pnpm to 12.29.0 ([5758f07](https://github.com/yangxu52/dsh-niu-shell/commit/5758f071087ea282d7679861c27567e41e4345ea))
+- manage [@deepseek-ai](https://github.com/deepseek-ai) dependencies with pnpm catalog ([a25cdbf](https://github.com/yangxu52/dsh-niu-shell/commit/a25cdbfb0093da43c6e4c7d73687cfbea3f89173))
+
 ## [0.2.0](https://github.com/yangxu52/dsh-niu-shell/compare/v0.1.1...v0.2.0) (2026-12-16)
 
 **更新重点 Highlight**
