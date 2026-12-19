@@ -27,11 +27,13 @@
 
 #### 命令行安装
 
-在 DSH 终端执行：
+在终端执行：
 
+```sh
+dsh plugin --profile web add dsh-niu-shell
 ```
-plugin_manager install_bundle target=dsh-niu-shell
-```
+
+使用 `web` profile 的写法如上；安装到其他 profile 时替换 `--profile` 的值，或在 DSH 的 **Plugins** 页面安装。
 
 #### 界面安装
 
@@ -312,6 +314,10 @@ A：取决于 `promoteOnTimeout` 配置：
 - `true`（默认）：自动转入后台继续运行，返回 job ID，可后续通过 `job_output` 查看结果
 - `false`：立即终止整个进程树，返回带 `timedOut: true` 的前台结果，显示 `[timed out after Nms]` 标记（不是工具错误）
 - 仅当环境存在 jobs 服务且 `enableRunInBackground` 为真时才支持超时转后台；`enableRunInBackground: false` 时超时总是终止进程树
+
+## 收录声明
+
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
 
 ## 📄 许可证
 
