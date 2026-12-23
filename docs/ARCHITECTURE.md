@@ -294,7 +294,7 @@ icon.svg
 cordis.patch.yml
 vitest.config.ts
 tsconfig.json
-tsconfig.build.json
+tsdown.config.ts
 README.md
 CHANGELOG.md
 LICENSE
@@ -313,19 +313,16 @@ LICENSE
 
 ### 12.1 编译与工具链
 
-- TypeScript strict、ESM、`moduleResolution: NodeNext`；`pnpm run build` 先清理再由 `tsc -p tsconfig.build.json` 编译到 `dist/`。
-- `tsconfig.json` 为类型检查配置（`noEmit`），覆盖 `src/**/*.ts`、`test/**/*.ts` 与 `vitest.config.ts`，启用 `strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`noImplicitOverride`、`noFallthroughCasesInSwitch`、`noImplicitReturns`、`verbatimModuleSyntax` 与 `@/*` → `./src/*` 路径别名。
-- 包管理器为 `pnpm@12.26.0`，lockfile 为 `pnpm-lock.yaml`。
-- Prettier 版本 `^3.10.3`，配置为 `.prettierrc.json`；`format` 与 `format:check` 使用 `--experimental-cli`。
-- ESLint 使用 flat config（`eslint.config.ts`）；Husky 提供 `pre-commit`（lint-staged）与 `commit-msg`（commitlint）钩子。
-- 核心开发依赖：`@deepseek-ai/cordis@4.2.0`、`@deepseek-ai/dsh-sandbox@0.3.0-rc.2`、`@deepseek-ai/dsh-shell@0.3.0-rc.2`、`@deepseek-ai/dsh-tools@0.3.0-rc.2`、`@deepseek-ai/dsh-system-prompt@0.3.0-rc.2`、`@deepseek-ai/schemastery@3.20.0`、`@deepseek-ai/dsh-jobs@^0.3.0-rc.2`、`@deepseek-ai/dsh-jobs-local@0.3.0-rc.2` 与 `@types/node@^24`；测试使用 `vitest@^5.1.2`。
+- TypeScript ESM 工程，`moduleResolution: NodeNext`。`pnpm run build` 由 `tsdown`（`tsdown.config.ts`）构建 `dist/` 与类型声明（`dts`），构建前清空输出。采用 `unbundle` 保持 `src/` 目录结构：`src/runtime/bundled.ts` 依赖 `import.meta.url` 的相对路径定位 `vendor/niu` 的随包 payload，不能打成一个文件。`pnpm run typecheck` 仍由 `tsc -p tsconfig.json`（`noEmit`）完成，覆盖 `src/`、`test/` 与配置文件；启用 strict 检查、`verbatimModuleSyntax` 与 `@/*` → `./src/*` 路径别名。
+- 代码风格：ESLint flat config（`eslint.config.ts`）与 Prettier（`.prettierrc.json`）；Husky 提供 `pre-commit`（lint-staged）与 `commit-msg`（commitlint）钩子。
+- 包管理器为 pnpm；`@deepseek-ai/*` 宿主包与 `@types/node` 用于类型检查与测试，构建用 `tsdown`，测试用 `vitest`。
 
 scripts：
 
 | 脚本                      | 命令                                                  |
 | ------------------------- | ----------------------------------------------------- |
-| `clean:dist`              | `rimraf dist`                                         |
-| `build`                   | `pnpm run clean:dist && tsc -p tsconfig.build.json`   |
+| `sweep`                   | `rimraf dist`                                         |
+| `build`                   | `tsdown`                                              |
 | `typecheck`               | `tsc -p tsconfig.json`                                |
 | `test`                    | `pnpm run build && pnpm run typecheck && vitest run`  |
 | `lint` / `lint:fix`       | `eslint . --cache` / `eslint . --fix --cache`         |

@@ -36,8 +36,8 @@
     "icon.svg"
   ],
   "scripts": {
-    "clean:dist": "rimraf dist",
-    "build": "pnpm run clean:dist && tsc -p tsconfig.build.json",
+    "sweep": "rimraf dist",
+    "build": "tsdown",
     "test": "pnpm run build && pnpm run typecheck && vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . --cache",
@@ -110,7 +110,8 @@
     "lint-staged": "^17.6.3",
     "prettier": "^3.10.3",
     "rimraf": "^6.1.4",
-    "typescript": "^5.9.3",
+    "tsdown": "^0.23.11",
+    "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
   },
