@@ -220,7 +220,7 @@ spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-s
 
 ## 9. 配置
 
-配置 schema 使用 `@deepseek-ai/schemastery`，全部可选。字段名、类型、默认值与数值边界集中定义在 `src/config-defaults.ts` 的 `CONFIG_FIELDS`，`DEFAULT_CONFIG`、schema 与进程层默认值均由该表派生：
+配置 schema 使用 `@deepseek-ai/schemastery`，全部可选且顶级字段全部声明 `.volatile()`：DSH 的 `settings.describe()` 只列 volatile 字段，非 volatile 的 schema 不会出现在设置命名空间里。字段名、类型、默认值与数值边界集中定义在 `src/config-defaults.ts` 的 `CONFIG_FIELDS`，`DEFAULT_CONFIG`、schema 与进程层默认值均由该表派生：
 
 | 键                      | 类型                          | 默认       | 说明                                                                                      |
 | ----------------------- | ----------------------------- | ---------- | ----------------------------------------------------------------------------------------- |
@@ -235,6 +235,8 @@ spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-s
 | `promptGuidance`        | boolean                       | `true`     | 注入默认使用 `niu` 执行 bash 类工作的简短提示段；`false` 时任何提示段都不注入             |
 
 插件激活时调用 `validateConfig`：所有数值字段必须是整数且落在表定义范围内（计时器上界 `2_147_483_647`，避免 Node 计时器溢出）；`defaultTimeoutMs` 不得超过 `maxTimeoutMs`；`outputSpillBytes` 不得小于 `outputTailBytes`。校验失败时激活报错并说明字段名与边界。`runtimePath` 与内置 payload 二选一，配置值优先；环境变量不能覆盖，也不探测 PATH 或系统安装目录（D1 决策：显式配置或随包运行时，避免宿主环境漂移、保证行为确定）。
+
+volatile 字段在 Cordis 配置中以 `Volatile<T>` 引用传入，`liveConfig()` 将读取代理为普通 `NiuConfig`，每次访问调 `.get()` 取当前快照。`loader/volatile-update` 时重算 runtime 与提示段并 `refresh()` 工具定义，因此保存后无需重载插件。
 
 ### 9.1 客户端配置页
 

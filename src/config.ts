@@ -1,8 +1,27 @@
 import z from '@deepseek-ai/schemastery'
-import { CONFIG_FIELDS, DEFAULT_CONFIG, MAX_TIMER_MS, NUMBER_CONFIG_FIELDS, type NiuConfig } from './config-defaults.js'
+import type { Volatile } from '@deepseek-ai/cordis'
+import { CONFIG_FIELDS, CONFIG_FIELD_NAMES, DEFAULT_CONFIG, MAX_TIMER_MS, NUMBER_CONFIG_FIELDS, type NiuConfig } from './config-defaults.js'
 
 export { DEFAULT_CONFIG, MAX_TIMER_MS }
 export type { NiuConfig }
+
+export type NiuConfigInput = { readonly [K in keyof NiuConfig]?: NiuConfig[K] | Volatile<NiuConfig[K]> }
+
+export function liveConfig(input: NiuConfigInput): NiuConfig {
+  const value = <K extends keyof NiuConfig>(key: K): NiuConfig[K] => {
+    const raw = input[key]
+    if (raw === undefined) return DEFAULT_CONFIG[key]
+    if (typeof raw === 'object' && raw !== null && typeof (raw as Volatile<unknown>).get === 'function') {
+      return (raw as Volatile<NiuConfig[K]>).get() as NiuConfig[K]
+    }
+    return raw as NiuConfig[K]
+  }
+  const view = {} as Record<keyof NiuConfig, unknown>
+  for (const key of CONFIG_FIELD_NAMES) {
+    Object.defineProperty(view, key, { enumerable: true, get: () => value(key) })
+  }
+  return view as unknown as NiuConfig
+}
 
 export function canRunInBackground(config: Pick<NiuConfig, 'enableRunInBackground'>, jobsAvailable: boolean): boolean {
   return config.enableRunInBackground !== false && jobsAvailable
@@ -29,15 +48,35 @@ export function validateConfig(config: NiuConfig): void {
 }
 
 const BaseConfig = z.object({
-  runtimePath: z.string().default(CONFIG_FIELDS.runtimePath.default),
-  defaultTimeoutMs: z.natural().min(CONFIG_FIELDS.defaultTimeoutMs.min).max(CONFIG_FIELDS.defaultTimeoutMs.max).default(CONFIG_FIELDS.defaultTimeoutMs.default),
-  maxTimeoutMs: z.natural().min(CONFIG_FIELDS.maxTimeoutMs.min).max(CONFIG_FIELDS.maxTimeoutMs.max).default(CONFIG_FIELDS.maxTimeoutMs.default),
-  outputTailBytes: z.natural().min(CONFIG_FIELDS.outputTailBytes.min).max(CONFIG_FIELDS.outputTailBytes.max).default(CONFIG_FIELDS.outputTailBytes.default),
-  outputSpillBytes: z.natural().min(CONFIG_FIELDS.outputSpillBytes.min).max(CONFIG_FIELDS.outputSpillBytes.max).default(CONFIG_FIELDS.outputSpillBytes.default),
-  terminateGraceMs: z.natural().min(CONFIG_FIELDS.terminateGraceMs.min).max(CONFIG_FIELDS.terminateGraceMs.max).default(CONFIG_FIELDS.terminateGraceMs.default),
-  enableRunInBackground: z.boolean().default(CONFIG_FIELDS.enableRunInBackground.default),
-  promoteOnTimeout: z.boolean().default(CONFIG_FIELDS.promoteOnTimeout.default),
-  promptGuidance: z.boolean().default(CONFIG_FIELDS.promptGuidance.default),
+  runtimePath: z.string().default(CONFIG_FIELDS.runtimePath.default).volatile(),
+  defaultTimeoutMs: z
+    .natural()
+    .min(CONFIG_FIELDS.defaultTimeoutMs.min)
+    .max(CONFIG_FIELDS.defaultTimeoutMs.max)
+    .default(CONFIG_FIELDS.defaultTimeoutMs.default)
+    .volatile(),
+  maxTimeoutMs: z.natural().min(CONFIG_FIELDS.maxTimeoutMs.min).max(CONFIG_FIELDS.maxTimeoutMs.max).default(CONFIG_FIELDS.maxTimeoutMs.default).volatile(),
+  outputTailBytes: z
+    .natural()
+    .min(CONFIG_FIELDS.outputTailBytes.min)
+    .max(CONFIG_FIELDS.outputTailBytes.max)
+    .default(CONFIG_FIELDS.outputTailBytes.default)
+    .volatile(),
+  outputSpillBytes: z
+    .natural()
+    .min(CONFIG_FIELDS.outputSpillBytes.min)
+    .max(CONFIG_FIELDS.outputSpillBytes.max)
+    .default(CONFIG_FIELDS.outputSpillBytes.default)
+    .volatile(),
+  terminateGraceMs: z
+    .natural()
+    .min(CONFIG_FIELDS.terminateGraceMs.min)
+    .max(CONFIG_FIELDS.terminateGraceMs.max)
+    .default(CONFIG_FIELDS.terminateGraceMs.default)
+    .volatile(),
+  enableRunInBackground: z.boolean().default(CONFIG_FIELDS.enableRunInBackground.default).volatile(),
+  promoteOnTimeout: z.boolean().default(CONFIG_FIELDS.promoteOnTimeout.default).volatile(),
+  promptGuidance: z.boolean().default(CONFIG_FIELDS.promptGuidance.default).volatile(),
 })
 
 export const Config = BaseConfig

@@ -7,11 +7,13 @@ import { DEFAULT_TERMINATE_GRACE_MS } from '@/process/terminate-tree.js'
 
 test('Config defaults match DEFAULT_CONFIG', () => {
   const parsed = Config({})
+  const read = (value: unknown): unknown => (typeof (value as { get?: unknown } | null)?.get === 'function' ? (value as { get(): unknown }).get() : value)
   assert.deepEqual(Object.keys(DEFAULT_CONFIG), [...CONFIG_FIELD_NAMES])
   assert.deepEqual(Object.keys(CONFIG_FIELDS), [...CONFIG_FIELD_NAMES])
   for (const key of CONFIG_FIELD_NAMES) {
     assert.equal(DEFAULT_CONFIG[key], CONFIG_FIELDS[key].default, key)
-    assert.equal(parsed[key], DEFAULT_CONFIG[key], key)
+    assert.equal(typeof (parsed[key] as { get?: unknown }).get, 'function', key)
+    assert.equal(read(parsed[key]), DEFAULT_CONFIG[key], key)
   }
   assert.equal(DEFAULT_OUTPUT_TAIL_BYTES, CONFIG_FIELDS.outputTailBytes.default)
   assert.equal(DEFAULT_OUTPUT_SPILL_BYTES, CONFIG_FIELDS.outputSpillBytes.default)

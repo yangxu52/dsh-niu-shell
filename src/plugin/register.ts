@@ -1,7 +1,7 @@
 import type { Context, Fiber } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { JobRegistry } from '@deepseek-ai/dsh-jobs'
-import { DEFAULT_CONFIG, validateConfig, type NiuConfig } from '../config.js'
+import { liveConfig, validateConfig, type NiuConfig, type NiuConfigInput } from '../config.js'
 import type { ExecuteNiuContext } from '../tool/execute.js'
 import { buildNiuTool, buildUnavailableTool } from '../tool/define.js'
 import { PROMPT_SECTION, SECTION_RETIREMENT, UNAVAILABLE_SECTION, type RuntimeFailure } from '../prompt.js'
@@ -18,9 +18,9 @@ export interface NiuPluginOptions {
 // export. Mirror the values with the Fiber state type so enum drift is a type error.
 const FIBER_STATE_ACTIVE: Fiber['state'] = 2
 
-export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}, options: NiuPluginOptions = {}): void {
+export function applyNiu(ctx: Context, rawConfig: NiuConfigInput = {}, options: NiuPluginOptions = {}): void {
   if (process.platform !== 'win32') return
-  const config: NiuConfig = { ...DEFAULT_CONFIG, ...rawConfig }
+  const config: NiuConfig = liveConfig(rawConfig)
   validateConfig(config)
   const logger = ctx.logger
   const warn = (message: string): void => {
@@ -32,42 +32,53 @@ export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}, optio
 
   let runtime: NiuRuntime | undefined
   let failure: RuntimeFailure | undefined
-  try {
-    runtime = locateRuntime({
-      runtimePath: config.runtimePath,
-      useBundled: () => {
-        const materialized = materializeBundledRuntime()
-        return {
-          executable: materialized.executable,
-          origin: 'bundled',
-          version: materialized.niuVersion,
-        }
-      },
-    })
-  } catch (error) {
-    failure = {
-      detail: error instanceof Error ? error.message : String(error),
-      ...(config.runtimePath === '' ? {} : { runtimePath: config.runtimePath }),
+  const resolveRuntime = (): void => {
+    runtime = undefined
+    failure = undefined
+    try {
+      runtime = locateRuntime({
+        runtimePath: config.runtimePath,
+        useBundled: () => {
+          const materialized = materializeBundledRuntime()
+          return {
+            executable: materialized.executable,
+            origin: 'bundled',
+            version: materialized.niuVersion,
+          }
+        },
+      })
+    } catch (error) {
+      failure = {
+        detail: error instanceof Error ? error.message : String(error),
+        ...(config.runtimePath === '' ? {} : { runtimePath: config.runtimePath }),
+      }
+    }
+
+    if (runtime !== undefined) {
+      const version = runtime.version === undefined ? '' : ` (niu ${runtime.version})`
+      info(`niu: using ${runtime.origin} runtime at ${runtime.executable}${version}`)
+    } else {
+      warn(`niu: runtime unavailable: ${failure?.detail ?? 'unknown error'}`)
     }
   }
+  resolveRuntime()
 
-  if (runtime !== undefined) {
-    const version = runtime.version === undefined ? '' : ` (niu ${runtime.version})`
-    info(`niu: using ${runtime.origin} runtime at ${runtime.executable}${version}`)
-  } else {
-    warn(`niu: runtime unavailable: ${failure?.detail ?? 'unknown error'}`)
+  let disposeSection: (() => void) | undefined
+  const syncPromptSection = (): void => {
+    disposeSection?.()
+    disposeSection = undefined
+    const sectionText = config.promptGuidance === false ? '' : runtime !== undefined ? PROMPT_SECTION : UNAVAILABLE_SECTION
+    if (sectionText !== '') {
+      disposeSection = ctx.systemPrompt.section({
+        name: 'tool:niu',
+        order: ctx.systemPrompt.getSectionOrder('TOOL_PWSH') + 5,
+        text: sectionText,
+        interpolate: false,
+        retirement: SECTION_RETIREMENT,
+      })
+    }
   }
-
-  const sectionText = config.promptGuidance === false ? '' : runtime !== undefined ? PROMPT_SECTION : UNAVAILABLE_SECTION
-  if (sectionText !== '') {
-    ctx.systemPrompt.section({
-      name: 'tool:niu',
-      order: ctx.systemPrompt.getSectionOrder('TOOL_PWSH') + 5,
-      text: sectionText,
-      interpolate: false,
-      retirement: SECTION_RETIREMENT,
-    })
-  }
+  syncPromptSection()
 
   const workingDirectory = ctx.get('workingDirectory') as WorkingDirectoryService
   const execCtx: ExecuteNiuContext = {
@@ -140,6 +151,8 @@ export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}, optio
     () => () => {
       disposed = true
       revision += 1
+      disposeSection?.()
+      disposeSection = undefined
       disposeTool()
       disposeTool = () => {}
       lastDefinition = undefined
@@ -210,4 +223,17 @@ export function applyNiu(ctx: Context, rawConfig: Partial<NiuConfig> = {}, optio
     )
   })
   refresh()
+
+  const onVolatileUpdate = ctx.on as unknown as (name: string, listener: () => void) => () => void
+  onVolatileUpdate('loader/volatile-update', () => {
+    try {
+      validateConfig(config)
+    } catch (error) {
+      warn(`niu: config update rejected: ${error instanceof Error ? error.message : String(error)}`)
+      return
+    }
+    resolveRuntime()
+    syncPromptSection()
+    refresh()
+  })
 }
