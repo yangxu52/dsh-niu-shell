@@ -22,7 +22,7 @@
 | 进程层       | `src/process/*`                                                                                      | 进程启动、超时与取消、进程树终止、流式输出捕获、环境构造、命令行长度校验、工作目录校验 |
 | 运行时层     | `src/runtime/*`                                                                                      | `runtimePath` / 内置运行时解析、payload 校验与物化缓存                                 |
 | 内置运行时   | `vendor/niu/1.5.7/`                                                                                  | niu 1.5.7 的 manifest 与按内容寻址的 blobs                                             |
-| 客户端配置页 | `src/client.tsx`                                                                                     | 通过 `plugins.bundle.config` 在插件详情页渲染并编辑全部配置项                          |
+| 客户端配置页 | `src/client.tsx`、`src/client-logic.ts`                                                              | 通过 `plugins.bundle.config` 在插件详情页渲染并编辑全部配置项                          |
 
 ### 2.2 调用链
 
@@ -238,11 +238,14 @@ spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-s
 
 volatile 字段在 Cordis 配置中以 `Volatile<T>` 引用传入，`liveConfig()` 将读取代理为普通 `NiuConfig`，每次访问调 `.get()` 取当前快照。`loader/volatile-update` 时重算 runtime 与提示段并 `refresh()` 工具定义，因此保存后无需重载插件。
 
+纯校验函数位于无 schemastery 依赖的 `src/config-validation.ts`：`configIssues()` 返回带字段名的全部问题，`validateConfig()` 抛出首个问题。`src/config.ts` 在 `Config` 上覆盖 Standard Schema 协议的 `~standard.validate`，单字段约束由 schemastery 负责，跨字段约束复用 `validateConfig()`；Cordis 的 `resolveConfig` 在配置写入提交前调用该入口，因此 Host 写入路径同样拒绝 `defaultTimeoutMs > maxTimeoutMs` 与 `outputSpillBytes < outputTailBytes`。
+
 ### 9.1 客户端配置页
 
-- `src/client.tsx` 构建为 `dist/client.js`，由 `package.json` 的 `exports["./client"]` 暴露；`dsh.client` 声明 `platform: web` 并注入 `@deepseek-ai/dsh-client-locale`、`@deepseek-ai/dsh-client-ui-settings`、`@deepseek-ai/dsh-client-ui-plugin-manager`。客户端依赖 `react` 与 `@deepseek-ai/dsh-client-ui-primitives/client`，二者由宿主模块表提供，不打包进 bundle。
-- 客户端插件声明 `inject = ['slots', 'locale', 'configForms']`。它通过 `configForms.get<NiuSettings>('niu')` 使用 Host 配置条目 `niu` 的共享表单，并通过 `configForms.whileServed(['niu'], …)` 在配置命名空间可用时注册 `plugins.bundle.config`（key `dsh-niu-shell`）。
-- 页面使用 `SettingsFormModel`、`SettingsForm`、`SettingsValueField` 与 `Switch`。字段与第 9 节一致：`runtimePath` 为文本框；客户端校验下界（`terminateGraceMs` 最小 0，其余数值最小 1）；空输入清除覆盖值。上界、整数性与跨字段约束由 Host 的 `validateConfig` 最终把关，拒绝时保留草稿并显示保存失败。
+- `src/client.tsx` 构建为 `dist/client.js`，由 `package.json` 的 `exports["./client"]` 暴露；`dsh.client` 声明 `platform: web` 并注入 `@deepseek-ai/dsh-client-locale`、`@deepseek-ai/dsh-client-ui-settings`、`@deepseek-ai/dsh-client-ui-plugin-manager`。客户端运行时只依赖宿主模块表提供的 `react`（含 `react/jsx-runtime`），不 require UI primitives。
+- 客户端插件声明 `inject = ['slots', 'locale', 'configForms']`，通过 `configForms.get<NiuSettings>('niu')` 读取 Host 配置条目 `niu` 的 `ConfigForm`，并在 `configForms.whileServed(['niu'], …)` 可用后注册 `plugins.bundle.config`（key `dsh-niu-shell`）；组件通过 `useSyncExternalStore` 订阅表单快照。
+- 页面自绘控件与卡片：分区标题 + 卡片容器，四组为运行时、超时与后台任务、输出与终止、提示词；样式只用 `--dsw-alias-*` 与 `--dsw-radius-*` token。字段与第 9 节一致：`runtimePath` 为文本框（留空用内置）；数字字段带单位与默认值，字节字段旁注易读换算；布尔用开关，`promoteOnTimeout` 在 `enableRunInBackground` 关闭时禁用并追加依赖说明。
+- `src/client-logic.ts` 提供纯逻辑：`draftFromValue()` 把快照转成草稿字符串；`validateDraft()` 做整数字段解析与范围检查，再调用共享 `configIssues()` 映射字段级错误；`buildOps()` 只输出变化字段的 `set`、空字符串且已覆盖时输出 `unset`。保存调用 `form.mutate(ops, baseRevision)`，`baseRevision` 取开始编辑时的 `state.revision`；`true` 后等快照刷新清空草稿，`false` 保留草稿并提示可能被其他页面修改，抛错提示保存失败可重试。`state.user` 中存在该字段即视为已自定义，可点“恢复默认”提交 `unset`。
 - 字段标签、提示与保存状态文案在 `src/client.tsx` 的中英文资源中维护，随客户端 bundle 发布。`locale/en.json` 与 `locale/zh.json` 仅保留插件元数据。
 
 ## 10. 系统提示与技能边界
@@ -267,8 +270,10 @@ src/
   index.ts                        # Cordis 入口：name、inject、apply
   contracts.ts                    # 跨层共享契约：工具名、参数与结果 DTO、toolAborted
   config-defaults.ts              # 配置字段表、默认值与边界（纯数据）
-  config.ts                       # schemastery 配置 schema、交叉校验与后台能力判断
+  config.ts                       # schemastery 配置 schema、Standard Schema 校验挂接与后台能力判断
+  config-validation.ts            # Host/客户端共用的纯配置校验
   client.tsx                      # 浏览器端配置页与客户端插件入口
+  client-logic.ts                 # 客户端草稿、校验与 ops 纯逻辑
   prompt.ts                       # 工具描述、提示段与不可用提示
   plugin/register.ts              # 工具与提示段生命周期、能力刷新
   runtime/locate.ts               # runtimePath 与内置运行时解析

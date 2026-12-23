@@ -32,75 +32,7 @@ interface ModuleRegistration {
   factory: (require: (id: string) => unknown) => ClientModule
 }
 
-interface FieldState {
-  text: string
-  overridden: boolean
-  invalid: boolean
-}
-
-interface FormActions {
-  edit: (field: string, text: string) => void
-  resetField: (field: string) => void
-  save: () => void
-  discard: () => void
-}
-
-class FakeSettingsFormModel {
-  static latest: FakeSettingsFormModel | undefined
-
-  readonly specs: { field: string }[]
-  readonly actionHandlers: FormActions
-  disposed = false
-
-  constructor(_scope: unknown, specs: { field: string }[]) {
-    this.specs = specs
-    this.actionHandlers = {
-      edit: vi.fn(),
-      resetField: vi.fn(),
-      save: vi.fn(),
-      discard: vi.fn(),
-    }
-    FakeSettingsFormModel.latest = this
-  }
-
-  actions(): FormActions {
-    return this.actionHandlers
-  }
-
-  bind<S>(project: () => S) {
-    const snapshot = project()
-    return {
-      getSnapshot: () => snapshot,
-      subscribe: () => () => {},
-    }
-  }
-
-  shell() {
-    return { available: true, writable: true, dirty: false, invalid: false, saving: false, failed: false }
-  }
-
-  field(_name: string): FieldState {
-    return { text: '', overridden: false, invalid: false }
-  }
-
-  dispose(): void {
-    this.disposed = true
-  }
-}
-
-const FIELD_ORDER = [
-  'runtimePath',
-  'defaultTimeoutMs',
-  'maxTimeoutMs',
-  'outputTailBytes',
-  'outputSpillBytes',
-  'terminateGraceMs',
-  'enableRunInBackground',
-  'promoteOnTimeout',
-  'promptGuidance',
-]
-
-test('client bundle registers the plugin configuration page against the niu settings entry', () => {
+test('client bundle registers the niu configuration page against the niu settings entry', () => {
   let registered: ModuleRegistration | undefined
   const sandbox = {
     window: {
@@ -116,10 +48,11 @@ test('client bundle registers the plugin configuration page against the niu sett
   assert.ok(registered)
 
   const module = registered.factory((id) => {
-    if (id === '@deepseek-ai/dsh-client-ui-primitives/client') {
+    if (id === 'react') {
       return {
-        SettingsFormModel: FakeSettingsFormModel,
-        settingsTextField: (field: string) => ({ field }),
+        useEffect: () => {},
+        useState: (value: unknown) => (typeof value === 'function' ? value() : value),
+        useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
       }
     }
     if (id === 'react/jsx-runtime') return { jsx: () => null, jsxs: () => null, Fragment: '' }
@@ -137,6 +70,7 @@ test('client bundle registers the plugin configuration page against the niu sett
   let servedNamespaces: readonly string[] = []
   let localeDisposed = false
   let pageDisposed = false
+  const fakeForm = { getSnapshot: vi.fn(), subscribe: vi.fn() }
 
   const ctx = {
     effect(callback: () => (() => void) | void) {
@@ -155,7 +89,7 @@ test('client bundle registers the plugin configuration page against the niu sett
     configForms: {
       get(id: string) {
         entryId = id
-        return {}
+        return fakeForm
       },
       whileServed(namespaces: readonly string[], register: (served: ReadonlySet<string>) => () => void) {
         servedNamespaces = namespaces
@@ -179,19 +113,14 @@ test('client bundle registers the plugin configuration page against the niu sett
 
   module.apply(ctx)
 
-  const form = FakeSettingsFormModel.latest
-  assert.ok(form)
   assert.equal(entryId, 'niu')
   assert.deepEqual([...servedNamespaces], ['niu'])
-
   assert.equal(dictionaryRegistrations.length, 1)
   assert.equal(dictionaryRegistrations[0]?.ns, module.NS)
   assert.equal(dictionaryRegistrations[0]?.dicts.zh?.runtimePath, '运行时路径')
   assert.equal(dictionaryRegistrations[0]?.dicts.en?.runtimePath, 'Runtime path')
-  assert.deepEqual(
-    Array.from(form.specs, (spec) => spec.field),
-    FIELD_ORDER
-  )
+  assert.equal(dictionaryRegistrations[0]?.dicts.zh?.groupRuntime, '运行时')
+  assert.equal(dictionaryRegistrations[0]?.dicts.en?.groupRuntime, 'Runtime')
 
   assert.deepEqual(slotInjections, ['plugins.bundle.config'])
   assert.equal(slotRegistrations.length, 1)
@@ -202,22 +131,10 @@ test('client bundle registers the plugin configuration page against the niu sett
   assert.equal(registration.options.locale, module.NS)
   assert.equal(registration.component, module.NiuConfigPage)
 
-  const face = registration.options.inject() as {
-    hooks: { settingsForm: { getSnapshot(): { fields: Record<string, FieldState> } } }
-    edit: unknown
-    resetField: unknown
-    save: unknown
-    discard: unknown
-  }
-  assert.equal(face.edit, form.actionHandlers.edit)
-  assert.equal(face.resetField, form.actionHandlers.resetField)
-  assert.equal(face.save, form.actionHandlers.save)
-  assert.equal(face.discard, form.actionHandlers.discard)
-  assert.deepEqual(Object.keys(face.hooks.settingsForm.getSnapshot().fields), FIELD_ORDER)
-  assert.equal(typeof face.hooks.settingsForm, 'object')
+  const face = registration.options.inject() as { configForm: unknown }
+  assert.equal(face.configForm, fakeForm)
 
   for (const dispose of cleanup) dispose()
-  assert.equal(form.disposed, true)
   assert.equal(localeDisposed, true)
   assert.equal(pageDisposed, true)
 })

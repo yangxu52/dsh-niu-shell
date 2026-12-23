@@ -61,7 +61,7 @@ niu: using bundled runtime at C:\Users\<user>\AppData\Local\dsh-niu-shell\runtim
 
 ## ⚙️ 配置说明
 
-以下配置项可在 DSH 的 `Plugins → dsh-niu-shell` 详情页中直接编辑。**所有字段均可省略**，未配置时使用默认值。
+以下配置项可在 DSH 的 `Plugins → dsh-niu-shell` 详情页中直接编辑。表单按运行时、超时与后台任务、输出与终止、提示词四组展示；保存后无需重载插件即生效。**所有字段均可省略**，未配置时使用默认值；也可以直接在 profile 的 `cordis.patch.yml` 中手写这些字段。
 
 | 字段                    | 默认值     | 说明                                                                                                        |
 | ----------------------- | ---------- | ----------------------------------------------------------------------------------------------------------- |
@@ -75,7 +75,7 @@ niu: using bundled runtime at C:\Users\<user>\AppData\Local\dsh-niu-shell\runtim
 | `promoteOnTimeout`      | `true`     | `enableRunInBackground` 为真且 jobs 可用时，前台超时自动转入后台继续运行；设为 `false` 时直接终止进程树     |
 | `promptGuidance`        | `true`     | 向 Agent 注入默认使用 `niu` 执行 Bash 类任务的提示段；设为 `false` 时完全不注入（包括运行时不可用提示段）   |
 
-配置由 `src/config-defaults.ts` 的字段表统一派生：计时类字段（`defaultTimeoutMs`、`maxTimeoutMs`、`terminateGraceMs`）必须是 `0..2147483647` 的整数（前两者至少为 1）；字节类字段（`outputTailBytes`、`outputSpillBytes`）必须是正整数且不超过 `Number.MAX_SAFE_INTEGER`。另要求 `defaultTimeoutMs <= maxTimeoutMs` 且 `outputSpillBytes >= outputTailBytes`，否则插件激活时报错。
+配置由 `src/config-defaults.ts` 的字段表统一派生：计时类字段（`defaultTimeoutMs`、`maxTimeoutMs`、`terminateGraceMs`）必须是 `0..2147483647` 的整数（前两者至少为 1）；字节类字段（`outputTailBytes`、`outputSpillBytes`）必须是正整数且不超过 `Number.MAX_SAFE_INTEGER`。另要求 `defaultTimeoutMs <= maxTimeoutMs` 且 `outputSpillBytes >= outputTailBytes`；校验规则在 Host 与客户端共用，非法值在表单保存与 Host 写入时都会被拒绝，插件激活时同样校验。
 
 ## 🛠️ 工具行为详解
 

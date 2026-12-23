@@ -1,8 +1,10 @@
 import z from '@deepseek-ai/schemastery'
 import type { Volatile } from '@deepseek-ai/cordis'
-import { CONFIG_FIELDS, CONFIG_FIELD_NAMES, DEFAULT_CONFIG, MAX_TIMER_MS, NUMBER_CONFIG_FIELDS, type NiuConfig } from './config-defaults.js'
+import { CONFIG_FIELDS, CONFIG_FIELD_NAMES, DEFAULT_CONFIG, MAX_TIMER_MS, type NiuConfig } from './config-defaults.js'
+import { validateConfig } from './config-validation.js'
 
 export { DEFAULT_CONFIG, MAX_TIMER_MS }
+export { validateConfig } from './config-validation.js'
 export type { NiuConfig }
 
 export type NiuConfigInput = { readonly [K in keyof NiuConfig]?: NiuConfig[K] | Volatile<NiuConfig[K]> }
@@ -29,22 +31,6 @@ export function canRunInBackground(config: Pick<NiuConfig, 'enableRunInBackgroun
 
 export function canPromoteOnTimeout(config: Pick<NiuConfig, 'enableRunInBackground' | 'promoteOnTimeout'>, jobsAvailable: boolean): boolean {
   return canRunInBackground(config, jobsAvailable) && config.promoteOnTimeout
-}
-
-export function validateConfig(config: NiuConfig): void {
-  for (const key of NUMBER_CONFIG_FIELDS) {
-    const field = CONFIG_FIELDS[key]
-    const value = config[key]
-    if (!Number.isInteger(value) || value < field.min || value > field.max) {
-      throw new Error(`${key} (${value}) must be an integer between ${field.min} and ${field.max}`)
-    }
-  }
-  if (config.defaultTimeoutMs > config.maxTimeoutMs) {
-    throw new Error(`defaultTimeoutMs (${config.defaultTimeoutMs}) must not exceed maxTimeoutMs (${config.maxTimeoutMs})`)
-  }
-  if (config.outputSpillBytes < config.outputTailBytes) {
-    throw new Error(`outputSpillBytes (${config.outputSpillBytes}) must be at least outputTailBytes (${config.outputTailBytes})`)
-  }
 }
 
 const BaseConfig = z.object({
@@ -77,6 +63,26 @@ const BaseConfig = z.object({
   enableRunInBackground: z.boolean().default(CONFIG_FIELDS.enableRunInBackground.default).volatile(),
   promoteOnTimeout: z.boolean().default(CONFIG_FIELDS.promoteOnTimeout.default).volatile(),
   promptGuidance: z.boolean().default(CONFIG_FIELDS.promptGuidance.default).volatile(),
+})
+
+// Cordis validates a plugin's Config through the Standard Schema protocol.
+// Single-field rules live in the schema above; the cross-field rules reuse
+// validateConfig so a settings write is rejected before it reaches the profile.
+const standard = BaseConfig['~standard']
+Object.defineProperty(BaseConfig, '~standard', {
+  value: {
+    ...standard,
+    validate(value: unknown) {
+      const result = standard.validate(value)
+      if ('then' in result || 'issues' in result) return result
+      try {
+        validateConfig(liveConfig(result.value as NiuConfigInput))
+        return result
+      } catch (error) {
+        return { issues: [{ message: error instanceof Error ? error.message : String(error) }] }
+      }
+    },
+  },
 })
 
 export const Config = BaseConfig
