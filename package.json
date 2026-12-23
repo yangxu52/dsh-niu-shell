@@ -25,6 +25,7 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
+    "./client": "./dist/client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
@@ -39,7 +40,7 @@
     "sweep": "rimraf dist",
     "build": "tsdown",
     "test": "pnpm run build && pnpm run typecheck && vitest run",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
     "lint": "eslint . --cache",
     "lint:fix": "eslint . --fix --cache",
     "format": "prettier --experimental-cli --write .",
@@ -90,6 +91,13 @@
     "@commitlint/cli": "^21.2.3",
     "@commitlint/config-conventional": "^21.3.0",
     "@deepseek-ai/cordis": "catalog:",
+    "@deepseek-ai/dsh-client-locale": "catalog:",
+    "@deepseek-ai/dsh-client-store": "catalog:",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "catalog:",
+    "@deepseek-ai/dsh-client-ui-primitives": "catalog:",
+    "@deepseek-ai/dsh-client-ui-renderer": "catalog:",
+    "@deepseek-ai/dsh-client-ui-settings": "catalog:",
+    "@deepseek-ai/dsh-client-ui-slots": "catalog:",
     "@deepseek-ai/dsh-jobs": "catalog:",
     "@deepseek-ai/dsh-jobs-local": "catalog:",
     "@deepseek-ai/dsh-llm": "catalog:",
@@ -101,6 +109,7 @@
     "@deepseek-ai/schemastery": "catalog:",
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.0.0",
+    "@types/react": "^19.3.4",
     "commit-and-tag-version": "^13.5.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
@@ -123,14 +132,22 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ],
+      "platform": "web"
     }
   },
   "lint-staged": {
-    "*.{js,mjs,cjs,ts,mts,cts}": [
+    "*.{js,mjs,cjs,ts,mts,cts,tsx}": [
       "eslint --fix",
       "prettier --experimental-cli --write"
     ],
-    "!(*.js|*.mjs|*.cjs|*.ts|*.mts|*.cts)": [
+    "!(*.js|*.mjs|*.cjs|*.ts|*.mts|*.cts|*.tsx)": [
       "prettier --experimental-cli --write --ignore-unknown"
     ]
   }

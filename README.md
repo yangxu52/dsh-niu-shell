@@ -61,7 +61,7 @@ niu: using bundled runtime at C:\Users\<user>\AppData\Local\dsh-niu-shell\runtim
 
 ## ⚙️ 配置说明
 
-以下配置项可在 DSH 插件配置中设置，**所有字段均可省略**，未配置时使用默认值。
+以下配置项可在 DSH 的 `Plugins → dsh-niu-shell` 详情页中直接编辑。**所有字段均可省略**，未配置时使用默认值。
 
 | 字段                    | 默认值     | 说明                                                                                                        |
 | ----------------------- | ---------- | ----------------------------------------------------------------------------------------------------------- |
@@ -246,6 +246,8 @@ pnpm run lint         # 代码检查
 pnpm run format:check # 格式检查
 pnpm pack             # 打包插件
 ```
+
+`pnpm run build` 同时构建 Host 入口（`dist/index.js`）与浏览器端配置页（`dist/client.js`）；`pnpm run typecheck` 同时检查 Host 与客户端 TypeScript 项目。
 
 ## ❓ 常见问题 FAQ
 

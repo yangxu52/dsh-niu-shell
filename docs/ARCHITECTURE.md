@@ -13,15 +13,16 @@
 
 ### 2.1 分层
 
-| 层         | 模块                                                                                                 | 职责                                                                                   |
-| ---------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| 入口与注册 | `src/index.ts`、`src/plugin/register.ts`、`src/prompt.ts`、`src/config.ts`、`src/config-defaults.ts` | Cordis 入口、配置字段表与默认值、schema、工具与提示段注册、能力刷新、生命周期清理      |
-| 共享契约   | `src/contracts.ts`、`src/sandbox/types.ts`                                                           | 工具名、参数与结果 DTO、取消错误工厂；沙箱事实；不依赖工具、调度或进程实现             |
-| 工具层     | `src/tool/*`                                                                                         | 参数校验、工具定义与呈现、执行编排、结果渲染、输出 schema                              |
-| 调度与策略 | `src/jobs/*`、`src/sandbox/*`                                                                        | jobs 适配、超时转后台与后台输出渲染；沙箱策略解析、升级审批、退出分类                  |
-| 进程层     | `src/process/*`                                                                                      | 进程启动、超时与取消、进程树终止、流式输出捕获、环境构造、命令行长度校验、工作目录校验 |
-| 运行时层   | `src/runtime/*`                                                                                      | `runtimePath` / 内置运行时解析、payload 校验与物化缓存                                 |
-| 内置运行时 | `vendor/niu/1.5.7/`                                                                                  | niu 1.5.7 的 manifest 与按内容寻址的 blobs                                             |
+| 层           | 模块                                                                                                 | 职责                                                                                   |
+| ------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 入口与注册   | `src/index.ts`、`src/plugin/register.ts`、`src/prompt.ts`、`src/config.ts`、`src/config-defaults.ts` | Cordis 入口、配置字段表与默认值、schema、工具与提示段注册、能力刷新、生命周期清理      |
+| 共享契约     | `src/contracts.ts`、`src/sandbox/types.ts`                                                           | 工具名、参数与结果 DTO、取消错误工厂；沙箱事实；不依赖工具、调度或进程实现             |
+| 工具层       | `src/tool/*`                                                                                         | 参数校验、工具定义与呈现、执行编排、结果渲染、输出 schema                              |
+| 调度与策略   | `src/jobs/*`、`src/sandbox/*`                                                                        | jobs 适配、超时转后台与后台输出渲染；沙箱策略解析、升级审批、退出分类                  |
+| 进程层       | `src/process/*`                                                                                      | 进程启动、超时与取消、进程树终止、流式输出捕获、环境构造、命令行长度校验、工作目录校验 |
+| 运行时层     | `src/runtime/*`                                                                                      | `runtimePath` / 内置运行时解析、payload 校验与物化缓存                                 |
+| 内置运行时   | `vendor/niu/1.5.7/`                                                                                  | niu 1.5.7 的 manifest 与按内容寻址的 blobs                                             |
+| 客户端配置页 | `src/client.tsx`                                                                                     | 通过 `plugins.bundle.config` 在插件详情页渲染并编辑全部配置项                          |
 
 ### 2.2 调用链
 
@@ -42,16 +43,17 @@
 
 ## 3. 对外标识
 
-| 对象                  | 值                                  |
-| --------------------- | ----------------------------------- |
-| 工具名                | `niu`                               |
-| npm 包                | `dsh-niu-shell`                     |
-| Cordis 插件行         | `id: niu`，`name: dsh-niu-shell`    |
-| 模块导出名称          | `niu`                               |
-| system prompt section | `tool:niu`                          |
-| job kind              | `niu`                               |
-| locale 文件           | `locale/en.json`、`locale/zh.json`  |
-| 插件详情文档          | 不提供；locale 不声明 `meta.detail` |
+| 对象                  | 值                                                                                |
+| --------------------- | --------------------------------------------------------------------------------- |
+| 工具名                | `niu`                                                                             |
+| npm 包                | `dsh-niu-shell`                                                                   |
+| Cordis 插件行         | `id: niu`，`name: dsh-niu-shell`                                                  |
+| 模块导出名称          | `niu`                                                                             |
+| system prompt section | `tool:niu`                                                                        |
+| job kind              | `niu`                                                                             |
+| locale 文件           | `locale/en.json`、`locale/zh.json`                                                |
+| 客户端配置页          | `plugins.bundle.config`，key `dsh-niu-shell`，locale 命名空间 `niuShell.settings` |
+| 插件详情文档          | 不提供；locale 不声明 `meta.detail`                                               |
 
 ## 4. 运行边界
 
@@ -234,6 +236,13 @@ spill 文件位于 `os.tmpdir()`，文件名包含 `dsh-niu-shell-<随机 tag>-s
 
 插件激活时调用 `validateConfig`：所有数值字段必须是整数且落在表定义范围内（计时器上界 `2_147_483_647`，避免 Node 计时器溢出）；`defaultTimeoutMs` 不得超过 `maxTimeoutMs`；`outputSpillBytes` 不得小于 `outputTailBytes`。校验失败时激活报错并说明字段名与边界。`runtimePath` 与内置 payload 二选一，配置值优先；环境变量不能覆盖，也不探测 PATH 或系统安装目录（D1 决策：显式配置或随包运行时，避免宿主环境漂移、保证行为确定）。
 
+### 9.1 客户端配置页
+
+- `src/client.tsx` 构建为 `dist/client.js`，由 `package.json` 的 `exports["./client"]` 暴露；`dsh.client` 声明 `platform: web` 并注入 `@deepseek-ai/dsh-client-locale`、`@deepseek-ai/dsh-client-ui-settings`、`@deepseek-ai/dsh-client-ui-plugin-manager`。客户端依赖 `react` 与 `@deepseek-ai/dsh-client-ui-primitives/client`，二者由宿主模块表提供，不打包进 bundle。
+- 客户端插件声明 `inject = ['slots', 'locale', 'configForms']`。它通过 `configForms.get<NiuSettings>('niu')` 使用 Host 配置条目 `niu` 的共享表单，并通过 `configForms.whileServed(['niu'], …)` 在配置命名空间可用时注册 `plugins.bundle.config`（key `dsh-niu-shell`）。
+- 页面使用 `SettingsFormModel`、`SettingsForm`、`SettingsValueField` 与 `Switch`。字段与第 9 节一致：`runtimePath` 为文本框；客户端校验下界（`terminateGraceMs` 最小 0，其余数值最小 1）；空输入清除覆盖值。上界、整数性与跨字段约束由 Host 的 `validateConfig` 最终把关，拒绝时保留草稿并显示保存失败。
+- 字段标签、提示与保存状态文案在 `src/client.tsx` 的中英文资源中维护，随客户端 bundle 发布。`locale/en.json` 与 `locale/zh.json` 仅保留插件元数据。
+
 ## 10. 系统提示与技能边界
 
 - `promptGuidance !== false` 时，通过 `ctx.systemPrompt.section(...)` 注入独立英文系统段，名称为 `tool:niu`，顺序为 `getSectionOrder('TOOL_PWSH') + 5`，`interpolate: false`。该段只负责 Shell 选择；独立系统段不随工具作用域隐藏，因此以工具可用性条件开头：
@@ -257,6 +266,7 @@ src/
   contracts.ts                    # 跨层共享契约：工具名、参数与结果 DTO、toolAborted
   config-defaults.ts              # 配置字段表、默认值与边界（纯数据）
   config.ts                       # schemastery 配置 schema、交叉校验与后台能力判断
+  client.tsx                      # 浏览器端配置页与客户端插件入口
   prompt.ts                       # 工具描述、提示段与不可用提示
   plugin/register.ts              # 工具与提示段生命周期、能力刷新
   runtime/locate.ts               # runtimePath 与内置运行时解析
@@ -295,12 +305,13 @@ cordis.patch.yml
 vitest.config.ts
 tsconfig.json
 tsdown.config.ts
+tsconfig.client.json
 README.md
 CHANGELOG.md
 LICENSE
 ```
 
-工程化配置文件还包括 `eslint.config.ts`、`.prettierrc.json`、`.prettierignore`、`.versionrc.mjs`、`.commitlintrc.json`、`.husky/`、`.github/workflows/test.yml` 与 `.github/workflows/release.yml`。
+工程化配置文件还包括 `eslint.config.ts`、`.prettierrc.json`、`.prettierignore`、`.versionrc.mjs`、`.commitlintrc.json`、`.husky/`、`.github/workflows/test.yml`、`.github/workflows/release.yml` 与 `pnpm-workspace.yaml`。
 
 约束：
 
@@ -313,7 +324,8 @@ LICENSE
 
 ### 12.1 编译与工具链
 
-- TypeScript ESM 工程，`moduleResolution: NodeNext`。`pnpm run build` 由 `tsdown`（`tsdown.config.ts`）构建 `dist/` 与类型声明（`dts`），构建前清空输出。采用 `unbundle` 保持 `src/` 目录结构：`src/runtime/bundled.ts` 依赖 `import.meta.url` 的相对路径定位 `vendor/niu` 的随包 payload，不能打成一个文件。`pnpm run typecheck` 仍由 `tsc -p tsconfig.json`（`noEmit`）完成，覆盖 `src/`、`test/` 与配置文件；启用 strict 检查、`verbatimModuleSyntax` 与 `@/*` → `./src/*` 路径别名。
+- TypeScript ESM 工程，`moduleResolution: NodeNext`。`pnpm run build` 由 `tsdown`（`tsdown.config.ts` 的 Host、Client 两组配置）执行：Host 代码以 `unbundle` 模式输出到 `dist/` 并生成类型声明（`dts`），保留 `src/` 目录结构——`src/runtime/bundled.ts` 依赖 `import.meta.url` 的相对路径定位 `vendor/niu` 的随包 payload，不能打成一个文件；`src/client.tsx` 另以 CJS 打包为 `dist/client.js`，包成 `window.__ModuleLoader__.load` 的模块工厂，外部化 `react`、`react-dom`、`react/jsx-runtime` 与 `@deepseek-ai/*`。构建前清空 `dist/`。
+- `pnpm run typecheck` 由 `tsc` 完成：`tsconfig.json`（`noEmit`，覆盖 `src/`、`test/` 与配置文件，启用 strict 检查、`verbatimModuleSyntax` 与 `@/*` → `./src/*` 路径别名）与 `tsconfig.client.json`（只检查 `src/client.tsx`：`DOM` lib、`react-jsx`、`moduleResolution: Bundler`）。
 - 代码风格：ESLint flat config（`eslint.config.ts`）与 Prettier（`.prettierrc.json`）；Husky 提供 `pre-commit`（lint-staged）与 `commit-msg`（commitlint）钩子。
 - 包管理器为 pnpm；`@deepseek-ai/*` 宿主包与 `@types/node` 用于类型检查与测试，构建用 `tsdown`，测试用 `vitest`。
 
@@ -323,7 +335,7 @@ scripts：
 | ------------------------- | ----------------------------------------------------- |
 | `sweep`                   | `rimraf dist`                                         |
 | `build`                   | `tsdown`                                              |
-| `typecheck`               | `tsc -p tsconfig.json`                                |
+| `typecheck`               | `tsc -p tsconfig.json && tsc -p tsconfig.client.json` |
 | `test`                    | `pnpm run build && pnpm run typecheck && vitest run`  |
 | `lint` / `lint:fix`       | `eslint . --cache` / `eslint . --fix --cache`         |
 | `format` / `format:check` | `prettier --experimental-cli --write .` / `--check .` |
@@ -336,7 +348,7 @@ scripts：
 
 ### 12.2 发布包
 
-- `package.json` 的 `exports` 为 `"."` → `./dist/index.js`，`"./locale/*.json"` → `./locale/*.json`，`"./icon"` → `./icon.svg`；无 `./package.json` 导出。
+- `package.json` 的 `exports` 为 `"."` → `./dist/index.js`，`"./client"` → `./dist/client.js`，`"./locale/*.json"` → `./locale/*.json`，`"./icon"` → `./icon.svg`；无 `./package.json` 导出。`dsh.client` 声明 `platform: web` 与三个客户端注入服务。
 - `files` 限定为 `dist`、`vendor/niu`、`cordis.patch.yml`、`locale/*.json`、`icon.svg`。npm 自动带入 `README.md`、`LICENSE` 与 `package.json`；`CHANGELOG.md` 不包含在发布包内。
 - `dsh.bundle.patch` 指向 `./cordis.patch.yml`。
 - 发布到 npm 时公开访问，默认 `latest` dist-tag；预发布版本使用版本号中的第一个标识作为 dist-tag。
@@ -361,6 +373,7 @@ scripts：
 - `register`：工具与提示段注册、LOADING 基线到 ACTIVE 升级、陈旧 helper 加载取消、jobs/sandbox 服务装卸重注册、注册失败回滚、dispose 阻止迟到注册、helper 加载失败降级、占位工具参数面与呈现一致、`promptGuidance=false` 全抑制。
 - `config` / `config-defaults`：默认值单一来源一致性、数值边界与交叉校验。
 - `layering`：`jobs/*`、`sandbox/*` 不反向导入 `tool/*`、`prompt.ts`、`plugin/*`。
+- `client`：客户端 bundle 的模块注册、服务注入、配置表单字段顺序、slot 注册与释放清理；表单模型由测试替身模拟，不启动真实浏览器。
 - `tooling/changelog-config`：CHANGELOG 模板包含待填写的更新重点占位块。
 
 集成测试位于 `test/integration/`，默认跳过；设置 `DSH_NIU_IT=1` 后由 Vitest 使用真实 `niu.exe` 运行。`test/integration/tool.test.ts` 覆盖：
@@ -385,7 +398,7 @@ scripts：
 - `pnpm pack --dry-run` 的文件列表符合第 12.2 节的发布包范围。
 - 代码中不存在 shell 拼接、`cmd /c`、`exec` 字符串、不受控的 PATH 查找、skill 残留、旧配置键名与对 DSH 安装目录的修改。
 
-当前测试统计：设置 `DSH_NIU_IT=1` 后 28 个测试文件、157 项全部通过；默认运行（未设置 `DSH_NIU_IT`）时 26 个测试文件通过、2 个跳过，138 项通过、19 项集成用例跳过（`test/integration/tool.test.ts` 12 项、`test/integration/jobs-registry.test.ts` 7 项）。
+当前测试统计：设置 `DSH_NIU_IT=1` 后 29 个测试文件、159 项全部通过；默认运行（未设置 `DSH_NIU_IT`）时 27 个测试文件通过、2 个跳过，140 项通过、19 项集成用例跳过（`test/integration/tool.test.ts` 12 项、`test/integration/jobs-registry.test.ts` 7 项）。
 
 ### 12.4 CI 与发布流程
 
