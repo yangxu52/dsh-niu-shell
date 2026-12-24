@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.2.2](https://github.com/yangxu52/dsh-niu-shell/compare/v0.2.1...v0.2.2) (2026-12-24)
+
+**更新重点 Highlight**
+
+本版本为 dsh-niu-shell 增加插件配置页面：可在 DSH 的 Plugins → dsh-niu-shell 详情页直接编辑全部配置项，保存后即时生效，无需重载插件。
+
+This release adds a plugin configuration page for dsh-niu-shell: edit every setting directly from Plugins → dsh-niu-shell in DSH, with changes taking effect immediately without reloading the plugin.
+
+- **配置页面 / Configuration page**: 在插件详情页直接编辑全部配置项，按运行时、超时与后台任务、输出与终止、提示词分组展示，支持默认值提示与恢复默认。
+- **Configuration page**: Edit all settings directly in the plugin detail page, grouped into Runtime, Timeouts and background jobs, Output and termination, and Prompt, with default hints and reset-to-default.
+- **校验与即时生效 / Validation and live updates**: 保存后即时生效，无需重载插件；越界值和不合法组合会被校验拦截。
+- **Validation and live updates**: Changes take effect immediately without reloading the plugin; out-of-range values and invalid combinations are rejected by validation.
+
+---
+
+### Features
+
+- add plugin configuration page ([1ed1126](https://github.com/yangxu52/dsh-niu-shell/commit/1ed112625f5a7986c79251f0ff4f5979e78b8b33))
+- group the config form and share validation rules ([1467410](https://github.com/yangxu52/dsh-niu-shell/commit/146741003d24cf4d1255e8282246e87e9b4889b2))
+
+### Bug Fixes
+
+- make config fields volatile for settings forms ([78b6709](https://github.com/yangxu52/dsh-niu-shell/commit/78b67097cdba51f0e19411c6d64a97c3d331c4c5))
+
+### Documentation
+
+- add plugin market submission notice and CLI install command ([33883ac](https://github.com/yangxu52/dsh-niu-shell/commit/33883ac3da952fa06e5f164a72166fb88557595f))
+
 ## [0.2.1](https://github.com/yangxu52/dsh-niu-shell/compare/v0.2.0...v0.2.1) (2026-12-18)
 
 **更新重点 Highlight**
