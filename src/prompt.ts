@@ -33,12 +33,12 @@ export const PROMPT_SECTION = [
 ].join('\n')
 
 export const UNAVAILABLE_DESCRIPTION =
-  'Unavailable: the niu runtime could not be located or materialized, so this tool cannot run commands. ' +
+  'Unavailable: the niu runtime is not installed or could not be located, so this tool cannot run commands. ' +
   'Every call fails with the checked paths and how to recover. Use the pwsh tool until the niu runtime is available.'
 
 export const UNAVAILABLE_SECTION = [
   '## Shell choice (niu unavailable)',
-  'The niu tool is unavailable on this host because its runtime could not be located or materialized: do not call it; use the pwsh tool for shell work until the niu runtime is fixed.',
+  'The niu tool is unavailable on this host because its runtime is not installed or could not be located: do not call it; use the pwsh tool for shell work until the niu runtime is available.',
 ].join('\n')
 
 export const SECTION_RETIREMENT = 'The niu tool is no longer available on this host; use the pwsh tool for shell work instead.'
@@ -52,8 +52,6 @@ export function unavailableMessage(failure: RuntimeFailure): string {
   const lines = ['The niu runtime is unavailable, so the niu tool cannot run commands.']
   if (failure.runtimePath) lines.push(`Configured runtimePath: ${failure.runtimePath}`)
   lines.push(`Details: ${failure.detail}`)
-  lines.push(
-    'Fix the runtimePath setting or restore the bundled payload (reinstall the plugin if it is damaged), then restart DSH or reload the plugin. Use the pwsh tool until niu is available.'
-  )
+  lines.push('Install the built-in niu runtime from the plugin settings or fix the runtimePath setting, then retry. Use the pwsh tool until niu is available.')
   return lines.join('\n')
 }

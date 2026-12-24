@@ -7,12 +7,12 @@ function guidanceFor(executable: string, permission: boolean): string {
   if (permission) {
     return (
       `Could not start niu.exe at ${executable}: permission denied. ` +
-      'Check the file permissions and the plugin config runtimePath or bundled payload, then restart DSH.'
+      'Check the file permissions and the plugin runtimePath or built-in niu runtime, then restart DSH.'
     )
   }
   return (
     `Could not start niu.exe at ${executable}: the file does not exist or cannot be executed. ` +
-    'Check the plugin config runtimePath or bundled payload, then restart DSH.'
+    'Check the plugin runtimePath or built-in niu runtime, then restart DSH.'
   )
 }
 

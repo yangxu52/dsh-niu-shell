@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { test } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import * as sandboxModule from '@deepseek-ai/dsh-sandbox'
@@ -163,6 +166,15 @@ async function waitForTool(
   assert.fail(`tool ${name} was not registered; logs:\n${fake.logs.join('\n')}`)
 }
 
+async function waitFor(predicate: () => boolean, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (predicate()) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  assert.fail('condition was not reached in time')
+}
+
 const sandboxHelpers: SandboxHelpers = sandboxModule
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } {
@@ -176,6 +188,28 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reje
 }
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+const fakeLkgArchive = Buffer.from('ARCHIVE:v1.5.8', 'utf8')
+const fakeLkg = { version: '1.5.8', sha256: createHash('sha256').update(fakeLkgArchive).digest('hex') }
+
+function fakeReleaseFetch(requests: string[]): typeof fetch {
+  const archive = fakeLkgArchive
+  const asset = 'niubash-v1.5.8-win-x64.tar.gz'
+  const hash = createHash('sha256').update(archive).digest('hex')
+  const impl = async (input: Parameters<typeof fetch>[0], _init?: RequestInit): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    requests.push(url)
+    if (url.endsWith('/releases/latest')) {
+      return new Response(JSON.stringify({ tag_name: 'v1.5.8' }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    if (url.endsWith('/v1.5.8/SHA256SUMS')) return new Response(`${hash}  ${asset}\n`, { status: 200 })
+    if (url.endsWith(`/v1.5.8/${asset}`)) {
+      return new Response(new Uint8Array(archive), { status: 200, headers: { 'content-length': String(archive.length) } })
+    }
+    return new Response('not found', { status: 404 })
+  }
+  return impl as typeof fetch
+}
 
 test('applyNiu registers niu, adds the preference section and disposes the tool cleanly', { timeout: 10000 }, async () => {
   const root = makeTempDir()
@@ -291,7 +325,7 @@ test('promptGuidance=false suppresses every prompt section', { timeout: 10000 },
     try {
       applyNiu(missing.ctx, { runtimePath: join(root, 'missing-dir', 'niu.exe'), promptGuidance: false })
       const definition = await waitForTool(missing, 'niu')
-      assert.match(definition.description, /Unavailable: the niu runtime could not be located/)
+      assert.match(definition.description, /Unavailable: the niu runtime is not installed or could not be located/)
       assert.equal(missing.sections.length, 0)
       missing.dispose()
       assert.equal(missing.tools.size, 0)
@@ -342,21 +376,21 @@ test('unavailable tool advertises the same parameters as the ready tool', { time
   }
 })
 
-test('applyNiu registers a failing stub for an invalid runtimePath and never silently uses the bundled runtime', async () => {
+test('applyNiu registers a failing stub for an invalid runtimePath and never silently uses the managed runtime', async () => {
   const root = makeTempDir()
   const fake = makeFakeContext(root)
   try {
     const missing = join(root, 'missing-dir', 'niu.exe')
     applyNiu(fake.ctx, { runtimePath: missing })
     const definition = await waitForTool(fake, 'niu')
-    assert.match(definition.description, /Unavailable: the niu runtime could not be located or materialized/)
+    assert.match(definition.description, /Unavailable: the niu runtime is not installed or could not be located/)
     assert.equal(fake.sections.length, 1)
     assert.match(String(fake.sections[0]?.text), /niu unavailable/)
     assert.ok(
       fake.logs.some((line) => line.startsWith('warn:niu: runtime unavailable:') && line.includes('niu runtimePath is not accessible')),
       fake.logs.join('\n')
     )
-    assert.ok(!fake.logs.some((line) => line.includes('using bundled runtime')), fake.logs.join('\n'))
+    assert.ok(!fake.logs.some((line) => line.includes('using managed runtime')), fake.logs.join('\n'))
     await assert.rejects(
       definition.execute({ description: 'Say hi', command: 'echo hi' }, {
         callId: 'call-1',
@@ -552,6 +586,196 @@ test('jobs and sandbox capability changes re-register the tool', { timeout: 1000
       (definition) => toolParameters(definition).sandbox_permissions !== undefined && toolParameters(definition).run_in_background !== undefined
     )
     assert.notEqual(restored, withoutSandbox)
+  } finally {
+    fake.dispose()
+    removeTempDir(root)
+  }
+})
+
+function writeManagedVersion(managedRoot: string, version: string): void {
+  const directory = join(managedRoot, 'versions', version)
+  mkdirSync(join(directory, 'winuxcmd', 'bin'), { recursive: true })
+  writeFileSync(join(directory, 'niu.exe'), 'MZ')
+  writeFileSync(join(directory, 'winuxcmd', 'bin', 'bash.exe'), 'bash')
+  writeFileSync(join(directory, 'winuxcmd', 'bin', 'sh.exe'), 'sh')
+}
+
+test('managed runtime state registers a usable tool and the version route updates the active managed version', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const managedRoot = join(root, 'managed')
+  writeManagedVersion(managedRoot, '1.5.8')
+  writeManagedVersion(managedRoot, '1.5.9')
+  writeFileSync(join(managedRoot, 'current'), '1.5.9')
+  type Route = {
+    readonly kind: string
+    readonly path: string
+    readonly handler: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>
+  }
+  let route: Route | undefined
+  let routeDisposed = false
+  const webServer = {
+    register: (candidate: Route) => {
+      route = candidate
+      return () => {
+        routeDisposed = true
+      }
+    },
+  }
+  const fake = makeFakeContext(root, { webServer })
+  try {
+    applyNiu(fake.ctx, {}, { loadHelpers: () => Promise.resolve(sandboxHelpers), embedded: { root: managedRoot } })
+    const ready = await waitForTool(fake, 'niu')
+    assert.match(ready.description, /native Windows GNU Bash 5\.3/)
+    assert.ok(
+      fake.logs.some((line) => line.startsWith('info:niu: using managed runtime at ') && line.includes(join(managedRoot, 'versions', '1.5.9', 'niu.exe'))),
+      fake.logs.join('\n')
+    )
+    assert.equal(fake.sections.length, 1)
+    assert.match(String(fake.sections[0]?.text), /Shell choice \(niu\)/)
+    assert.ok(route)
+    assert.equal(route.kind, 'prefix')
+    assert.equal(route.path, '/api/dsh-niu-shell/embedded')
+
+    const payload = Buffer.from(JSON.stringify({ version: '1.5.8' }), 'utf8')
+    const request = Readable.from([payload]) as unknown as IncomingMessage
+    Object.assign(request, {
+      method: 'POST',
+      url: '/api/dsh-niu-shell/embedded/version',
+      headers: { host: '127.0.0.1:15211', 'content-type': 'application/json', 'content-length': String(payload.length) },
+    })
+    let status = 0
+    let body = ''
+    const response = {
+      writeHead(nextStatus: number) {
+        status = nextStatus
+      },
+      end(chunk?: unknown) {
+        if (chunk !== undefined) body += String(chunk)
+      },
+    } as unknown as ServerResponse
+    await route.handler(request, response)
+    assert.equal(status, 200)
+    assert.equal((JSON.parse(body) as { ok?: boolean }).ok, true)
+    assert.equal(readFileSync(join(managedRoot, 'current'), 'utf8'), '1.5.8')
+    const nextDefinition = await waitForTool(
+      fake,
+      'niu',
+      (definition) => definition !== ready && definition.description.includes('native Windows GNU Bash 5.3')
+    )
+    assert.match(nextDefinition.description, /native Windows GNU Bash 5\.3/)
+    assert.ok(
+      fake.logs.some((line) => line.startsWith('info:niu: using managed runtime at ') && line.includes(join(managedRoot, 'versions', '1.5.8', 'niu.exe'))),
+      fake.logs.join('\n')
+    )
+
+    fake.dispose()
+    assert.equal(routeDisposed, true, 'disposing the plugin must release the web route')
+  } finally {
+    fake.dispose()
+    removeTempDir(root)
+  }
+})
+
+test('activation auto-installs the built-in runtime when missing and flips the tool to ready', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const managedRoot = join(root, 'managed')
+  const requests: string[] = []
+  const fake = makeFakeContext(root)
+  try {
+    applyNiu(
+      fake.ctx,
+      {},
+      {
+        loadHelpers: () => Promise.resolve(sandboxHelpers),
+        autoInstall: true,
+        autoCheck: true,
+        embedded: {
+          root: managedRoot,
+          lkg: fakeLkg,
+          fetchImpl: fakeReleaseFetch(requests),
+          extract: (_archive, destination) => {
+            const tree = join(destination, 'niubash-v1.5.8-win-x64')
+            mkdirSync(join(tree, 'winuxcmd', 'bin'), { recursive: true })
+            writeFileSync(join(tree, 'niu.exe'), 'MZ')
+            writeFileSync(join(tree, 'winuxcmd', 'bin', 'bash.exe'), 'bash')
+            writeFileSync(join(tree, 'winuxcmd', 'bin', 'sh.exe'), 'sh')
+          },
+          verifyExecutable: () => {},
+        },
+      }
+    )
+
+    const ready = await waitForTool(fake, 'niu', (definition) => /native Windows GNU Bash 5\.3/.test(definition.description))
+    assert.match(ready.description, /native Windows GNU Bash 5\.3/)
+    assert.equal(existsSync(join(managedRoot, 'current')), true)
+    assert.equal(existsSync(join(managedRoot, 'versions', '1.5.8', 'niu.exe')), true)
+    assert.ok(
+      fake.logs.some((line) => line.includes('built-in runtime v1.5.8 installed automatically')),
+      fake.logs.join('\n')
+    )
+    assert.ok(
+      fake.logs.some((line) => line.startsWith('info:niu: using managed runtime at ') && line.includes(join(managedRoot, 'versions', '1.5.8', 'niu.exe'))),
+      fake.logs.join('\n')
+    )
+    assert.deepEqual(requests, ['https://github.com/unixwin/niubash/releases/download/v1.5.8/niubash-v1.5.8-win-x64.tar.gz'])
+    assert.equal(
+      fake.logs.some((line) => line.includes('/releases/latest')),
+      false
+    )
+    assert.equal(existsSync(join(managedRoot, 'state.json')), false, 'LKG installation must not record a latest hint')
+    fake.dispose()
+  } finally {
+    fake.dispose()
+    removeTempDir(root)
+  }
+})
+
+test('activation upgrades a version older than LKG even when runtimePath is set and ignores the legacy removal flag', { timeout: 10000 }, async () => {
+  const root = makeTempDir()
+  const managedRoot = join(root, 'managed')
+  writeManagedVersion(managedRoot, '1.5.7')
+  writeFileSync(join(managedRoot, 'current'), '1.5.7')
+  writeFileSync(join(managedRoot, 'state.json'), JSON.stringify({ source: 'github', autoInstallDisabled: true }))
+  const customDir = join(root, 'custom')
+  mkdirSync(customDir, { recursive: true })
+  const custom = join(customDir, 'niu.exe')
+  writeFileSync(custom, 'MZ')
+  const requests: string[] = []
+  const fake = makeFakeContext(root)
+  try {
+    applyNiu(
+      fake.ctx,
+      { runtimePath: custom },
+      {
+        loadHelpers: () => Promise.resolve(sandboxHelpers),
+        autoInstall: true,
+        autoCheck: true,
+        embedded: {
+          root: managedRoot,
+          lkg: fakeLkg,
+          fetchImpl: fakeReleaseFetch(requests),
+          extract: (_archive, destination) => {
+            const tree = join(destination, 'niubash-v1.5.8-win-x64')
+            mkdirSync(join(tree, 'winuxcmd', 'bin'), { recursive: true })
+            writeFileSync(join(tree, 'niu.exe'), 'MZ')
+            writeFileSync(join(tree, 'winuxcmd', 'bin', 'bash.exe'), 'bash')
+            writeFileSync(join(tree, 'winuxcmd', 'bin', 'sh.exe'), 'sh')
+          },
+          verifyExecutable: () => {},
+        },
+      }
+    )
+    await waitForTool(fake, 'niu', (definition) => definition.description.includes('native Windows GNU Bash 5.3'))
+    await waitFor(() => fake.logs.some((line) => line.includes('built-in runtime v1.5.8 installed automatically')), 5000)
+    assert.equal(readFileSync(join(managedRoot, 'current'), 'utf8'), '1.5.8')
+    assert.equal(existsSync(join(managedRoot, 'versions', '1.5.7', 'niu.exe')), true)
+    assert.deepEqual(requests, ['https://github.com/unixwin/niubash/releases/download/v1.5.8/niubash-v1.5.8-win-x64.tar.gz'])
+    assert.equal(JSON.parse(readFileSync(join(managedRoot, 'state.json'), 'utf8')).autoInstallDisabled, undefined)
+    assert.ok(
+      fake.logs.some((line) => line.startsWith('info:niu: using config runtime at ') && line.includes(custom)),
+      fake.logs.join('\n')
+    )
+    fake.dispose()
   } finally {
     fake.dispose()
     removeTempDir(root)

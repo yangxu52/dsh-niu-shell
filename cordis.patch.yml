@@ -1,4 +1,4 @@
-# dsh-niu-shell — a `niu` tool backed by a bundled Niubash runtime.
+# dsh-niu-shell — a `niu` tool backed by a Niubash runtime managed from the plugin settings.
 #
 # Inserts one host plugin row. The plugin registers the `niu` tool next to the
 # built-in `pwsh` tool (which it never touches) and adds a short prompt section

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
@@ -9,8 +8,8 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { afterAll, beforeAll, test } from 'vitest'
 import { DEFAULT_CONFIG, MAX_TIMER_MS, type NiuConfig } from '@/config.js'
 import type { NiuArgs } from '@/contracts.js'
-import { materializeBundledRuntime } from '@/runtime/bundled.js'
 import type { NiuRuntime } from '@/runtime/locate.js'
+import { createManagedRuntime } from '@/runtime/managed.js'
 import { executeNiu, type ExecuteNiuContext } from '@/tool/execute.js'
 import type { NiuResult } from '@/contracts.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
@@ -22,8 +21,9 @@ let runtime: NiuRuntime
 beforeAll(() => {
   if (skip) return
   root = makeTempDir('dsh-niu-jobs-')
-  const materialized = materializeBundledRuntime({ cacheRoots: [join(root, 'cache')] })
-  runtime = { executable: materialized.executable, origin: 'bundled', version: materialized.niuVersion }
+  const installed = createManagedRuntime().resolve()
+  if (installed === undefined) throw new Error('Install the built-in niu runtime (plugin settings) before running DSH_NIU_IT tests')
+  runtime = installed
 })
 
 afterAll(() => {

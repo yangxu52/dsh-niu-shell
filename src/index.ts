@@ -9,5 +9,5 @@ export const name = 'niu'
 export const inject = ['tools', 'systemPrompt', 'workingDirectory']
 
 export function apply(ctx: Context, config: NiuConfigInput = {}): void {
-  applyNiu(ctx, config)
+  applyNiu(ctx, config, { autoCheck: true, autoInstall: true })
 }

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Niu bash 工具（Windows）",
-    "description": "新增 niu 工具，通过随包内置的 Niubash 运行时在 Windows 上执行 bash 命令，与内置 pwsh 工具并存；支持后台任务、超时转后台、输出截尾与完整输出落盘，并沿用宿主沙箱策略。"
+    "description": "新增 niu 工具，通过插件配置页管理的 Niubash 运行时在 Windows 上执行 bash 命令，与内置 pwsh 工具并存；支持内置运行时安装、更新、回退与移除，以及后台任务、超时转后台、输出截尾与完整输出落盘，并沿用宿主沙箱策略。"
   }
 }

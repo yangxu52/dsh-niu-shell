@@ -7,11 +7,19 @@ import { buildNiuTool, buildUnavailableTool } from '../tool/define.js'
 import { PROMPT_SECTION, SECTION_RETIREMENT, UNAVAILABLE_SECTION, type RuntimeFailure } from '../prompt.js'
 import { missingSandboxHelpers, sandboxHelpers, sandboxSupport, type SandboxHelpers, type SandboxSupport } from '../sandbox/policy.js'
 import { locateRuntime, type NiuRuntime } from '../runtime/locate.js'
-import { materializeBundledRuntime } from '../runtime/bundled.js'
+import { createManagedRuntime, LKG_VERSION, type ManagedRuntimeOptions } from '../runtime/managed.js'
+import { inspectCustomRuntime } from '../runtime/probe.js'
+import { compareVersions, type CustomRuntimeInfo } from '../embedded-contract.js'
 import type { WorkingDirectoryService } from '../process/workdir.js'
+import { registerEmbeddedRoutes, type WebServerLike } from './embedded-routes.js'
 
 export interface NiuPluginOptions {
   readonly loadHelpers?: () => Promise<SandboxHelpers>
+  readonly embedded?: ManagedRuntimeOptions
+  /** Check for a newer release on activation and only log a hint; never downloads. */
+  readonly autoCheck?: boolean
+  /** Install the known-good built-in version on activation when missing or older than LKG. */
+  readonly autoInstall?: boolean
 }
 
 // Cordis 4.2 declares FiberState as an ambient const enum without a runtime
@@ -29,24 +37,28 @@ export function applyNiu(ctx: Context, rawConfig: NiuConfigInput = {}, options: 
   const info = (message: string): void => {
     logger?.info?.(message)
   }
+  const managed = createManagedRuntime(options.embedded)
 
   let runtime: NiuRuntime | undefined
   let failure: RuntimeFailure | undefined
+  let customRuntime: CustomRuntimeInfo | undefined
   const resolveRuntime = (): void => {
     runtime = undefined
     failure = undefined
+    customRuntime = config.runtimePath === '' ? undefined : inspectCustomRuntime(config.runtimePath)
     try {
-      runtime = locateRuntime({
+      const resolved = locateRuntime({
         runtimePath: config.runtimePath,
-        useBundled: () => {
-          const materialized = materializeBundledRuntime()
-          return {
-            executable: materialized.executable,
-            origin: 'bundled',
-            version: materialized.niuVersion,
-          }
-        },
+        useManaged: () => managed.resolve(),
       })
+      if (resolved === undefined) {
+        failure = { detail: 'the built-in niu runtime is not installed; install it in the plugin settings or set runtimePath' }
+      } else {
+        runtime =
+          resolved.origin === 'config' && customRuntime?.status === 'ok' && customRuntime.version !== undefined
+            ? { ...resolved, version: customRuntime.version }
+            : resolved
+      }
     } catch (error) {
       failure = {
         detail: error instanceof Error ? error.message : String(error),
@@ -146,11 +158,17 @@ export function applyNiu(ctx: Context, rawConfig: NiuConfigInput = {}, options: 
   let revision = 0
   let refreshing = false
   let queued = false
+  let retryTimer: NodeJS.Timeout | undefined
 
   ctx.effect(
     () => () => {
       disposed = true
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer)
+        retryTimer = undefined
+      }
       revision += 1
+      managed.cancel()
       disposeSection?.()
       disposeSection = undefined
       disposeTool()
@@ -236,4 +254,51 @@ export function applyNiu(ctx: Context, rawConfig: NiuConfigInput = {}, options: 
     syncPromptSection()
     refresh()
   })
+
+  const onRuntimeChange = (): void => {
+    resolveRuntime()
+    syncPromptSection()
+    refresh()
+  }
+  ctx.inject(['webServer'], (webCtx) => {
+    const webServer = ctx.get('webServer') as WebServerLike | undefined
+    if (webServer === undefined) return
+    webCtx.effect(() => registerEmbeddedRoutes(webServer, managed, onRuntimeChange, () => customRuntime), 'niu: built-in runtime routes')
+  })
+
+  const autoInstallBackoffMs = [1_000, 4_000, 15_000, 60_000, 300_000] as const
+  const scheduleLkgInstall = (attempt: number): void => {
+    if (disposed) return
+    const delay = autoInstallBackoffMs[Math.min(attempt, autoInstallBackoffMs.length - 1)] ?? 300_000
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined
+      void attemptLkgInstall(attempt + 1)
+    }, delay)
+    retryTimer.unref?.()
+  }
+  const attemptLkgInstall = async (attempt: number): Promise<void> => {
+    if (disposed) return
+    const result = await managed.installLkg()
+    if (disposed || result.cancelled === true) return
+    if (result.ok) {
+      info(`niu: built-in runtime v${result.version ?? LKG_VERSION} installed automatically`)
+      onRuntimeChange()
+      return
+    }
+    warn(`niu: automatic built-in runtime install failed: ${result.error ?? 'unknown error'}`)
+    scheduleLkgInstall(attempt)
+  }
+
+  if (options.autoInstall === true && managed.needsLkg()) {
+    info(`niu: built-in runtime is missing or older than v${LKG_VERSION}; installing the known-good version automatically`)
+    void attemptLkgInstall(0)
+  } else if (options.autoCheck === true && managed.resolve() !== undefined) {
+    void managed.check().then((result) => {
+      if (!result.ok || result.latest === undefined) return
+      const current = managed.state().version
+      if (current !== undefined && compareVersions(result.latest, current) > 0) {
+        info(`niu: update available: v${result.latest} (installed v${current}); update from the plugin settings`)
+      }
+    })
+  }
 }

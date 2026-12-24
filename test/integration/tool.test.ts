@@ -5,8 +5,8 @@ import { afterAll, beforeAll, test } from 'vitest'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { JobId } from '@deepseek-ai/dsh-jobs'
 import { DEFAULT_CONFIG, type NiuConfig } from '@/config.js'
-import { materializeBundledRuntime } from '@/runtime/bundled.js'
 import type { NiuRuntime } from '@/runtime/locate.js'
+import { createManagedRuntime } from '@/runtime/managed.js'
 import { executeNiu, type ExecuteNiuContext } from '@/tool/execute.js'
 import type { NiuArgs } from '@/contracts.js'
 import { renderForegroundResult } from '@/tool/render.js'
@@ -21,8 +21,9 @@ let runtime: NiuRuntime
 beforeAll(() => {
   if (skip) return
   root = makeTempDir('dsh-niu-it-')
-  const materialized = materializeBundledRuntime({ cacheRoots: [join(root, 'cache')] })
-  runtime = { executable: materialized.executable, origin: 'bundled', version: materialized.niuVersion }
+  const installed = createManagedRuntime().resolve()
+  if (installed === undefined) throw new Error('Install the built-in niu runtime (plugin settings) before running DSH_NIU_IT tests')
+  runtime = installed
 })
 
 afterAll(() => {

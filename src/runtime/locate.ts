@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 import { basename } from 'node:path'
 
-export type RuntimeOrigin = 'config' | 'bundled'
+export type RuntimeOrigin = 'config' | 'managed'
 
 export interface NiuRuntime {
   readonly executable: string
@@ -11,7 +11,7 @@ export interface NiuRuntime {
 
 export interface LocateRuntimeOptions {
   readonly runtimePath?: string
-  readonly useBundled: () => NiuRuntime
+  readonly useManaged: () => NiuRuntime | undefined
 }
 
 export function resolveConfiguredRuntime(runtimePath: string): NiuRuntime {
@@ -29,8 +29,8 @@ export function resolveConfiguredRuntime(runtimePath: string): NiuRuntime {
   return { executable: runtimePath, origin: 'config' }
 }
 
-export function locateRuntime(options: LocateRuntimeOptions): NiuRuntime {
+export function locateRuntime(options: LocateRuntimeOptions): NiuRuntime | undefined {
   const runtimePath = options.runtimePath
   if (runtimePath !== undefined && runtimePath !== '') return resolveConfiguredRuntime(runtimePath)
-  return options.useBundled()
+  return options.useManaged()
 }
