@@ -51,6 +51,7 @@ test('client bundle registers the niu configuration page against the niu setting
     if (id === 'react') {
       return {
         useEffect: () => {},
+        useRef: (value: unknown) => ({ current: value }),
         useState: (value: unknown) => (typeof value === 'function' ? value() : value),
         useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
       }
@@ -117,10 +118,16 @@ test('client bundle registers the niu configuration page against the niu setting
   assert.deepEqual([...servedNamespaces], ['niu'])
   assert.equal(dictionaryRegistrations.length, 1)
   assert.equal(dictionaryRegistrations[0]?.ns, module.NS)
-  assert.equal(dictionaryRegistrations[0]?.dicts.zh?.runtimePath, '运行时路径')
-  assert.equal(dictionaryRegistrations[0]?.dicts.en?.runtimePath, 'Runtime path')
-  assert.equal(dictionaryRegistrations[0]?.dicts.zh?.groupRuntime, '运行时')
-  assert.equal(dictionaryRegistrations[0]?.dicts.en?.groupRuntime, 'Runtime')
+  assert.equal(dictionaryRegistrations[0]?.dicts.zh?.runtimePath, '自定义 Niubash 路径')
+  assert.equal(dictionaryRegistrations[0]?.dicts.en?.runtimePath, 'Custom Niubash path')
+  assert.equal(dictionaryRegistrations[0]?.dicts.zh?.groupEmbedded, '运行时配置')
+  assert.equal(dictionaryRegistrations[0]?.dicts.en?.groupEmbedded, 'Runtime')
+  assert.equal(dictionaryRegistrations[0]?.dicts.zh?.embeddedActions, '版本更新')
+  assert.equal(dictionaryRegistrations[0]?.dicts.en?.embeddedActions, 'Version update')
+  assert.equal(dictionaryRegistrations[0]?.dicts.zh?.embeddedCustomUnrunnable, '无法运行（自定义）')
+  assert.equal(dictionaryRegistrations[0]?.dicts.en?.embeddedCustomUnrunnable, 'Cannot run (custom)')
+  assert.equal(dictionaryRegistrations[0]?.dicts.zh?.embeddedCustomUnknownVersion, '版本未知（自定义）')
+  assert.equal(dictionaryRegistrations[0]?.dicts.zh?.runtimePathHint, '填写 niu.exe 文件的完整路径。留空使用内置 Niubash。')
 
   assert.deepEqual(slotInjections, ['plugins.bundle.config'])
   assert.equal(slotRegistrations.length, 1)
