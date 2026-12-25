@@ -83,3 +83,8 @@ export function formatByteSize(bytes: number): string {
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`
   return `${bytes} B`
 }
+
+/** The runtime row shows automatic install progress only when no version exists or an install job is running. */
+export function isRuntimeAutoInstalling(version: string | undefined, job: { readonly op: 'install' | 'update' } | null | undefined): boolean {
+  return job?.op === 'install' || version === undefined
+}

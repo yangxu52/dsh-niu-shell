@@ -5,7 +5,7 @@ import type { InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepse
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { buildOps, draftFromValue, formatByteSize, isOverridden, validateDraft, type NiuDraft, type NiuSetOp } from './client-logic.js'
+import { buildOps, draftFromValue, formatByteSize, isOverridden, isRuntimeAutoInstalling, validateDraft, type NiuDraft, type NiuSetOp } from './client-logic.js'
 import { CONFIG_FIELDS, CONFIG_FIELD_NAMES, type ConfigFieldName } from './config-defaults.js'
 import { compareVersions, type DownloadSource, type EmbeddedState } from './embedded-contract.js'
 
@@ -1011,7 +1011,7 @@ function EmbeddedRuntimeSection(props: { readonly runtimePathRow: ReactNode; rea
   }, [menuOpen])
 
   const job = state?.job ?? null
-  const needsBootstrap = state !== null && (state.version === undefined || compareVersions(state.version, state.lkgVersion) < 0)
+  const needsBootstrap = state !== null && state.version === undefined
   const polling = pendingUpdateTarget !== null || job !== null || needsBootstrap
   useEffect(() => {
     if (!polling) return
@@ -1106,7 +1106,7 @@ function EmbeddedRuntimeSection(props: { readonly runtimePathRow: ReactNode; rea
 
   const selectedBelowLkg = state !== null && selectedVersion !== null && compareVersions(selectedVersion, state.lkgVersion) < 0
   const isUpdating = pendingUpdateTarget !== null || job?.op === 'update'
-  const autoProgress = job?.op === 'install' || needsBootstrap
+  const autoProgress = state !== null && isRuntimeAutoInstalling(state.version, job)
   let statusText: string | null = null
   let statusIsError = false
   let rightAction: 'check' | 'confirm' = 'check'

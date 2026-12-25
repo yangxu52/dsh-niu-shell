@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { buildOps, draftFromValue, formatByteSize, isOverridden, validateDraft } from '@/client-logic.js'
+import { buildOps, draftFromValue, formatByteSize, isOverridden, isRuntimeAutoInstalling, validateDraft } from '@/client-logic.js'
 import { DEFAULT_CONFIG } from '@/config-defaults.js'
 
 test('draftFromValue renders every config field as an editable string', () => {
@@ -43,4 +43,11 @@ test('formatByteSize gives a readable size', () => {
   assert.equal(formatByteSize(64000), '62.5 KiB')
   assert.equal(formatByteSize(67108864), '64.0 MiB')
   assert.equal(formatByteSize(0), '0 B')
+})
+
+test('runtime auto-install progress is not inferred from selecting an older installed version', () => {
+  assert.equal(isRuntimeAutoInstalling(undefined, null), true)
+  assert.equal(isRuntimeAutoInstalling('1.5.7', null), false)
+  assert.equal(isRuntimeAutoInstalling('1.5.7', { op: 'install' }), true)
+  assert.equal(isRuntimeAutoInstalling('1.5.7', { op: 'update' }), false)
 })
