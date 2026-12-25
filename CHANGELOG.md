@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.3.0](https://github.com/yangxu52/dsh-niu-shell/compare/v0.2.2...v0.3.0) (2026-12-25)
+
+**更新重点 Highlight**
+
+本版本将 niu 运行时改为由插件按需下载和管理：不再随插件包分发，首次加载时自动安装推荐版本，之后可在配置页检查更新、切换或删除已安装版本，也可以指定已有的 `niu.exe`。升级后首次使用需要联网下载运行时。
+
+This release moves the niu runtime to plugin-managed downloads: it is no longer bundled with the plugin, is installed automatically on first load, and can be checked for updates, switched, or deleted from the settings page; an existing `niu.exe` can also be specified. An internet connection is required for the first runtime installation after upgrading.
+
+- **运行时按需管理 / Managed runtime**: 插件不再内置运行时；首次加载自动下载并校验推荐版本，更新由用户确认，已安装版本保留到你手动删除。
+- **Managed runtime**: The plugin no longer bundles a runtime; the recommended version is downloaded and verified automatically on first load, updates require your confirmation, and installed versions stay until you delete them manually.
+- **运行时配置 / Runtime settings**: 配置页提供当前版本、版本选择、检查与确认更新、下载源和自定义 `niu.exe` 路径；切换或删除版本后即时生效。
+- **Runtime settings**: The settings page provides the current version, version selection, check and confirm update, download source, and a custom `niu.exe` path; version switches and deletions take effect immediately.
+- **升级提示 / Upgrade note**: 升级后首次使用需要联网下载运行时；自动安装不可用时，可切换下载源或填写已有的 `niu.exe` 路径。
+- **Upgrade note**: The first use after upgrading requires internet access to download the runtime; if automatic installation is unavailable, switch the download source or specify an existing `niu.exe` path.
+
+---
+
+### ⚠ BREAKING CHANGES
+
+- **replace bundled niu payload with managed runtime**
+
+### Features
+
+- replace bundled niu payload with managed runtime ([42b518d](https://github.com/yangxu52/dsh-niu-shell/commit/42b518dc9e2ba179270eaef3596d5ca78191d014))
+- redesign runtime configuration UI ([85a83b4](https://github.com/yangxu52/dsh-niu-shell/commit/85a83b4e8ad254e8a4e46928aefbd94e99d7f150))
+
+### Documentation
+
+- rewrite runtime and configuration documentation ([cdf5610](https://github.com/yangxu52/dsh-niu-shell/commit/cdf5610ecea439d59ca462e2e7f7aeb0aa37490d))
+
+### Miscellaneous Chores
+
+- bump [@deepseek-ai](https://github.com/deepseek-ai) dependencies to 0.3.0-rc.5 ([a99c029](https://github.com/yangxu52/dsh-niu-shell/commit/a99c0291438a8dcebe35869749d003e3fee00c18))
+- restrict DSH compatibility to 0.3x, 0.4.x ([4d1542c](https://github.com/yangxu52/dsh-niu-shell/commit/4d1542ce014a96c476dfd4f69b4129de452abdd0))
+- update non-major dependencies ([e8ce01b](https://github.com/yangxu52/dsh-niu-shell/commit/e8ce01b2e4cca8054eeff8435eb63fd6cbfa5781))
+
 ## [0.2.2](https://github.com/yangxu52/dsh-niu-shell/compare/v0.2.1...v0.2.2) (2026-12-24)
 
 **更新重点 Highlight**
