@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.1](https://github.com/yangxu52/dsh-niu-shell/compare/v0.3.0...v0.3.1) (2026-12-25)
+
+**更新重点 Highlight**
+
+本版本修复配置页在手动切换到低于推荐版本的已安装版本后，误显示推荐版本自动安装进度的问题；现在仅在实际缺少运行时或安装任务进行中时显示进度。
+
+This release fixes the settings page showing false automatic-install progress after switching to an installed version older than the recommended one; progress now appears only when no runtime is installed or an installation is actually running.
+
+- **更新状态 / Update status**: 手动选择较旧版本后不再误报「正在更新推荐版本」；实际有安装任务时仍显示进度，有可用更新时仍可确认更新。
+- **Update status**: Selecting an older installed version no longer shows false "updating to recommended version" progress; real install jobs still show progress and available updates can still be confirmed.
+
+---
+
+### Bug Fixes
+
+- stop false auto-install progress for older versions ([9779d13](https://github.com/yangxu52/dsh-niu-shell/commit/9779d13459f48cfbac9c0e67353f4ccc10a7c1b5))
+
 ## [0.3.0](https://github.com/yangxu52/dsh-niu-shell/compare/v0.2.2...v0.3.0) (2026-12-25)
 
 **更新重点 Highlight**
