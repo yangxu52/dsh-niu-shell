@@ -33,7 +33,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $version = (Get-Content packages/dsh-niu-shell/package.json -Raw | ConvertFrom-Json).version
           if ($tag -ne "v$version") {
             throw "Tag '$tag' does not match package version 'v$version'."
           }
@@ -52,6 +52,7 @@ jobs:
 
       - name: Publish to npm
         shell: pwsh
+        working-directory: packages/dsh-niu-shell
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
