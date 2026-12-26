@@ -1,6 +1,6 @@
 import type { NiuConfig } from '../core/config-defaults.js'
 import { locateRuntime, type NiuRuntime } from '../core/runtime/locate.js'
-import type { ManagedRuntime } from '../core/runtime/managed.js'
+import { createManagedRuntime, type ManagedRuntime } from '../core/runtime/managed.js'
 import type { RuntimeFailure } from './prompt.js'
 
 export type RuntimeSnapshot = { readonly kind: 'available'; readonly runtime: NiuRuntime } | { readonly kind: 'unavailable'; readonly failure: RuntimeFailure }
@@ -27,4 +27,27 @@ export function resolveRuntimeSnapshot(config: NiuConfig, managed: ManagedRuntim
       },
     }
   }
+}
+
+export interface SharedRuntimeState {
+  readonly managed: ManagedRuntime
+  readonly timers: Set<NodeJS.Timeout>
+  autoInstallRunning: boolean
+  refresh: (() => void) | undefined
+}
+
+const SHARED_STATE_KEY = Symbol.for('pi-niu-shell.state')
+
+export function getSharedRuntimeState(): SharedRuntimeState {
+  const holder = globalThis as unknown as Record<symbol, SharedRuntimeState | undefined>
+  const existing = holder[SHARED_STATE_KEY]
+  if (existing !== undefined) return existing
+  const created: SharedRuntimeState = {
+    managed: createManagedRuntime(),
+    timers: new Set(),
+    autoInstallRunning: false,
+    refresh: undefined,
+  }
+  holder[SHARED_STATE_KEY] = created
+  return created
 }
