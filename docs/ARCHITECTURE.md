@@ -10,16 +10,16 @@
 
 ## 2. 模块分层
 
-| 层           | 主要文件                                                                                              | 职责                                                                       |
-| ------------ | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| 入口与注册   | `src/index.ts`、`src/plugin/register.ts`、`src/prompt.ts`                                             | Cordis 入口、工具与提示段注册、配置变更与运行时切换后的刷新、生命周期清理  |
-| 配置         | `src/config-defaults.ts`、`src/config.ts`、`src/config-validation.ts`                                 | 字段单一来源、默认值与边界、schema、Host/客户端共享校验                    |
-| 工具层       | `src/tool/*`、`src/contracts.ts`                                                                      | 参数校验、工具定义与呈现、执行编排、结果渲染                               |
-| 调度与策略   | `src/jobs/*`、`src/sandbox/*`                                                                         | 后台任务适配、超时转后台；沙箱策略、权限审批与结果分类                     |
-| 进程层       | `src/process/*`                                                                                       | 进程启动、超时/取消、进程树终止、输出捕获、环境与工作目录                  |
-| 运行时层     | `src/runtime/locate.ts`、`src/runtime/managed.ts`、`src/runtime/probe.ts`、`src/embedded-contract.ts` | 运行时解析、内置版本管理与校验、自定义 `niu.exe` 探测、Host/客户端共享类型 |
-| 宿主接口     | `src/plugin/embedded-routes.ts`                                                                       | 内置运行时的同源前缀路由                                                   |
-| 客户端设置页 | `src/client.tsx`、`src/client-logic.ts`                                                               | 配置表单、运行时交互、草稿与校验逻辑、中英文文案                           |
+| 层           | 主要文件                                                                                                                                                                                          | 职责                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 入口与注册   | `packages/dsh-niu-shell/src/index.ts`、`packages/dsh-niu-shell/src/plugin/register.ts`、`packages/dsh-niu-shell/src/prompt.ts`                                                                    | Cordis 入口、工具与提示段注册、配置变更与运行时切换后的刷新、生命周期清理  |
+| 配置         | `packages/dsh-niu-shell/src/config-defaults.ts`、`packages/dsh-niu-shell/src/config.ts`、`packages/dsh-niu-shell/src/config-validation.ts`                                                        | 字段单一来源、默认值与边界、schema、Host/客户端共享校验                    |
+| 工具层       | `packages/dsh-niu-shell/src/tool/*`、`packages/dsh-niu-shell/src/contracts.ts`                                                                                                                    | 参数校验、工具定义与呈现、执行编排、结果渲染                               |
+| 调度与策略   | `packages/dsh-niu-shell/src/jobs/*`、`packages/dsh-niu-shell/src/sandbox/*`                                                                                                                       | 后台任务适配、超时转后台；沙箱策略、权限审批与结果分类                     |
+| 进程层       | `packages/dsh-niu-shell/src/process/*`                                                                                                                                                            | 进程启动、超时/取消、进程树终止、输出捕获、环境与工作目录                  |
+| 运行时层     | `packages/dsh-niu-shell/src/runtime/locate.ts`、`packages/dsh-niu-shell/src/runtime/managed.ts`、`packages/dsh-niu-shell/src/runtime/probe.ts`、`packages/dsh-niu-shell/src/embedded-contract.ts` | 运行时解析、内置版本管理与校验、自定义 `niu.exe` 探测、Host/客户端共享类型 |
+| 宿主接口     | `packages/dsh-niu-shell/src/plugin/embedded-routes.ts`                                                                                                                                            | 内置运行时的同源前缀路由                                                   |
+| 客户端设置页 | `packages/dsh-niu-shell/src/client.tsx`、`packages/dsh-niu-shell/src/client-logic.ts`                                                                                                             | 配置表单、运行时交互、草稿与校验逻辑、中英文文案                           |
 
 依赖方向：工具层 → 调度与策略 → 进程层。`runtime/*`、`process/*` 不访问 Cordis 宿主对象；`jobs/*`、`sandbox/*` 不反向导入工具层或插件层。`embedded-contract.ts` 与 `config-validation.ts` 为无副作用的纯模块，可同时被 Host 与浏览器端使用。
 
@@ -34,9 +34,9 @@
 
 ### 注册与数据流
 
-- `src/client.tsx` 构建为 `dist/client.js`，由 `package.json` 的 `exports["./client"]` 暴露，并在 `dsh.client` 中声明为 `web` 平台。React 由宿主模块表提供，不打包进 bundle。
+- `packages/dsh-niu-shell/src/client.tsx` 构建为 `dist/client.js`，由 `package.json` 的 `exports["./client"]` 暴露，并在 `dsh.client` 中声明为 `web` 平台。React 由宿主模块表提供，不打包进 bundle。
 - 插件注入 `slots`、`locale`、`configForms`；通过 `configForms.get('niu')` 取得共享表单，并在 `configForms.whileServed(['niu'], …)` 就绪后注册 `plugins.bundle.config` 的 `dsh-niu-shell` 配置页。
-- 页面使用 `useSyncExternalStore` 订阅 `configForm` 快照；`NiuConfigPage` 处理 loading、unavailable、只读和 summary 视图，实际表单由 `NiuConfigForm` 渲染。字段标签、提示与状态文案维护在 `src/client.tsx` 的中英文资源中；`locale/*.json` 仅保存插件元数据。
+- 页面使用 `useSyncExternalStore` 订阅 `configForm` 快照；`NiuConfigPage` 处理 loading、unavailable、只读和 summary 视图，实际表单由 `NiuConfigForm` 渲染。字段标签、提示与状态文案维护在 `packages/dsh-niu-shell/src/client.tsx` 的中英文资源中；`locale/*.json` 仅保存插件元数据。
 
 ### 页面结构
 
@@ -108,7 +108,7 @@
 
 版本保存、删除和更新成功后触发 `onChange`，Host 重新解析运行时、刷新提示段与工具定义；检查更新和修改下载源只返回新状态，不触发工具刷新。除上述路由外不提供安装、取消、移除或回退接口。
 
-激活流程：`src/index.ts` 以自动检查、自动安装选项调用 `applyNiu`。需要推荐版本时启动后台安装，成功后刷新工具与提示段，失败则退避重试；不需要安装且已有可用内置运行时，才在后台执行一次静默检查，仅在发现新版本时记录日志，不下载、不切换。
+激活流程：`packages/dsh-niu-shell/src/index.ts` 以自动检查、自动安装选项调用 `applyNiu`。需要推荐版本时启动后台安装，成功后刷新工具与提示段，失败则退避重试；不需要安装且已有可用内置运行时，才在后台执行一次静默检查，仅在发现新版本时记录日志，不下载、不切换。
 
 ## 6. 工具执行
 
@@ -123,9 +123,10 @@
 
 ## 7. 构建、测试与发布
 
-- `tsdown.config.ts` 生成两类产物：Host 端 `dist/index.js` 及未打包的 ESM 模块（`@deepseek-ai/*` 与 Node 内置模块外部化）；浏览器端 `dist/client.js` 为 CJS 工厂，注册到宿主 `window.__ModuleLoader__`，React 由宿主提供。
+- 仓库为 pnpm workspace monorepo：根 `package.json` 为 private，只放聚合脚本与工程化工具链依赖；唯一发布包位于 `packages/dsh-niu-shell/`，发布元数据、类型与测试随包。
+- `packages/dsh-niu-shell/tsdown.config.ts` 生成两类产物：Host 端 `dist/index.js` 及未打包的 ESM 模块（`@deepseek-ai/*` 与 Node 内置模块外部化）；浏览器端 `dist/client.js` 为 CJS 工厂，注册到宿主 `window.__ModuleLoader__`，React 由宿主提供。
 - 发布包仅包含 `dist`、`cordis.patch.yml`、`locale/*.json` 与 `icon.svg`，不包含 niu 运行时或开发预览文件。
-- 单元测试位于 `test/unit/`，覆盖配置与共享校验、客户端逻辑与词典、运行时管理与探测、路由、注册生命周期、工具执行、输出、沙箱、jobs 与分层约束；集成测试位于 `test/integration/`，默认跳过，设置 `DSH_NIU_IT=1` 后使用真实 `niu.exe` 与真实 jobs registry 运行。
+- 单元测试位于 `packages/dsh-niu-shell/test/unit/`，覆盖配置与共享校验、客户端逻辑与词典、运行时管理与探测、路由、注册生命周期、工具执行、输出、沙箱、jobs 与分层约束；集成测试位于 `packages/dsh-niu-shell/test/integration/`，默认跳过，设置 `DSH_NIU_IT=1` 后使用真实 `niu.exe` 与真实 jobs registry 运行。
 - 提交前检查：`pnpm run build`、`pnpm run typecheck`、`pnpm run lint`、`pnpm run format:check`、`pnpm test`；发布工作流还会校验标签版本并执行 npm 发布与 GitHub Release。
 
 ## 8. 设计约束
