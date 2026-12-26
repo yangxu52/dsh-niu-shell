@@ -96,7 +96,11 @@ export default function piNiuShell(pi: ExtensionAPI): void {
 
   pi.on('before_agent_start', (event) => {
     const config = loadConfig().config
-    if (config.promptGuidance === false) return
+    if (config.promptGuidance === false) {
+      delete event.systemPromptOptions.sections['niu']
+      delete event.systemPromptOptions.toolSnippets['niu']
+      return
+    }
     const snapshot = resolveRuntimeSnapshot(config, state.managed)
     event.systemPromptOptions.sections['niu'] = snapshot.kind === 'available' ? PROMPT_SECTION : UNAVAILABLE_SECTION
   })
