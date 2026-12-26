@@ -5,6 +5,7 @@
 ## 目录
 
 - [`packages/dsh-niu-shell`](./packages/dsh-niu-shell) — DSH 插件发布包（npm：`dsh-niu-shell`），包含 Host 入口、浏览器设置页与插件文档
+- [`packages/pi-niu-shell`](./packages/pi-niu-shell) — Pi CLI agent 扩展发布包（npm：`pi-niu-shell`），骨架阶段
 - [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — 架构说明
 
 ## 开发

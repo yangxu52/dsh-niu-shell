@@ -1,0 +1,74 @@
+{
+  "name": "pi-niu-shell",
+  "version": "0.1.0",
+  "description": "A niu tool for Pi on Windows: runs bash commands through a Niubash runtime managed by the extension.",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-extension",
+    "niu",
+    "niubash",
+    "bash",
+    "windows",
+    "shell"
+  ],
+  "homepage": "https://github.com/yangxu52/dsh-niu-shell#readme",
+  "bugs": {
+    "url": "https://github.com/yangxu52/dsh-niu-shell/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yangxu52/dsh-niu-shell.git",
+    "directory": "packages/pi-niu-shell"
+  },
+  "license": "Apache-2.0",
+  "author": "yangxu52",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ]
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "pnpm run build && pnpm run typecheck && vitest run",
+    "prepack": "pnpm run build"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.10.0",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "catalog:pi",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "typebox": "catalog:pi",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/",
+    "tag": "latest"
+  }
+}
