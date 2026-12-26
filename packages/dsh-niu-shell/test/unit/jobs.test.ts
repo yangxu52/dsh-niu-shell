@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import { test } from 'vitest'
-import { HarnessError } from '@deepseek-ai/dsh-llm'
-import type { JobId, JobRegistry, JobSpec } from '@deepseek-ai/dsh-jobs'
+import type { JobRegistry } from '@deepseek-ai/dsh-jobs'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
-import * as sandboxModule from '@deepseek-ai/dsh-sandbox'
-import { startNiuJob, waitNiuJob } from '@/jobs/background.js'
+import { runForegroundNiuJob, startNiuJob } from '@/jobs/background.js'
 import { buildEnv } from '@/process/environment.js'
 import type { LaunchSpec, ProcessHandle } from '@/process/launch.js'
 import type { SandboxContext } from '@/sandbox/policy.js'
 import type { NiuArgs } from '@/contracts.js'
-import { MAX_TIMER_MS } from '@/config-defaults.js'
 import { FakeJobs } from '../helpers/fake-jobs.js'
 import { makeTempDir, removeTempDir } from '../helpers/temp.js'
 
@@ -97,156 +93,6 @@ function controlledHandle(exit: { readonly exitCode: number | null; readonly sig
   return { handle, release: () => release(), killReasons }
 }
 
-test('waitNiuJob resolves a settled foreground job with its result and removes the job record', { timeout: 10000 }, async () => {
-  const root = makeTempDir()
-  const fake = new FakeJobs()
-  const registry = asRegistry(fake)
-  let attached
-  try {
-    const exec = makeExec(new AbortController().signal)
-    attached = startNiuJob(registry, args, exec, specFor(root, "process.stdout.write('bg-ok'); process.stderr.write('bg-err'); process.exitCode = 3"), sandbox)
-    assert.match(String(attached.id), /^niu-/)
-    const result = await waitNiuJob(registry, attached, exec, root, 3000, sandbox, startupFailure)
-    assert.equal(result.kind, 'foreground')
-    if (result.kind === 'foreground') {
-      assert.equal(result.exitCode, 3)
-      assert.equal(result.signal, null)
-      assert.equal(result.timedOut, false)
-      assert.equal(result.aborted, false)
-      assert.equal(result.cwd, root)
-      assert.equal(result.timeoutMs, 3000)
-      assert.equal(result.stdout.text, 'bg-ok')
-      assert.equal(result.stderr.text, 'bg-err')
-    }
-    assert.equal(fake.size, 0)
-  } finally {
-    await cleanup(attached?.process())
-    removeTempDir(root)
-  }
-})
-
-test('waitNiuJob promotes a running job when its wait expires without killing it', { timeout: 10000 }, async () => {
-  const root = makeTempDir()
-  const fake = new FakeJobs()
-  const registry = asRegistry(fake)
-  let attached
-  try {
-    const exec = makeExec(new AbortController().signal)
-    attached = startNiuJob(
-      registry,
-      args,
-      exec,
-      specFor(root, "process.stdout.write('early'); setTimeout(() => { process.stdout.write('late') }, 800)"),
-      sandbox
-    )
-    const result = await waitNiuJob(registry, attached, exec, root, 80, sandbox, startupFailure)
-    assert.equal(result.kind, 'promoted')
-    if (result.kind === 'promoted') {
-      assert.equal(result.jobId, attached.id)
-      assert.equal(result.cwd, root)
-      assert.equal(result.timeoutMs, 80)
-    }
-    const before = fake.get(attached.id)
-    assert.ok(before.status === 'running' || before.status === 'stopping')
-    assert.equal(attached.stopped(), undefined)
-
-    const settled = await registry.wait(attached.id, 5000)
-    assert.equal(settled.status, 'completed')
-    assert.equal(settled.detail, 'exit code: 0')
-    registry.remove(attached.id)
-    assert.equal(fake.size, 0)
-  } finally {
-    await cleanup(attached?.process())
-    removeTempDir(root)
-  }
-})
-
-test('promoted result carries sandbox notes and escalation hint', { timeout: 10000 }, async () => {
-  const root = makeTempDir()
-  const fake = new FakeJobs()
-  const registry = asRegistry(fake)
-  let attached: ReturnType<typeof startNiuJob> | undefined
-  const seen: unknown[] = []
-  const confined: SandboxContext = {
-    wrap: {
-      argv: ['runner.exe', '--', 'C:\\niu.exe', '-c', 'test'],
-      enforcement: 'partial',
-      denialSignatures: ['EACCES'],
-      runnerFailureRules: [],
-    },
-    policy: { mode: 'workspace-write', workspaceRoot: root },
-    support: {
-      h: sandboxModule,
-      available: true,
-      escalationModes: ['workspace-write', 'danger-full-access'],
-      notes: (facts) => {
-        seen.push(facts)
-        return facts.denied ? [`[sandbox: file access denied under ${facts.mode} mode]`, '[sandbox escalation hint: command]'] : []
-      },
-    },
-  }
-  try {
-    const exec = makeExec(new AbortController().signal)
-    attached = startNiuJob(registry, args, exec, specFor(root, 'setInterval(() => {}, 1000)'), confined)
-    const jobId = attached.id
-    fake.read = () => ({
-      chunks: [
-        { at: 0, channel: 'stdout', text: 'early\n' },
-        { at: 6, channel: 'stderr', text: 'Access is denied (EACCES)' },
-      ],
-      lossy: false,
-      job: fake.get(jobId),
-    })
-    const result = await waitNiuJob(registry, attached, exec, root, 80, confined, startupFailure)
-    assert.equal(result.kind, 'promoted')
-    if (result.kind === 'promoted') {
-      assert.equal(
-        result.output,
-        'early\n[stderr]\nAccess is denied (EACCES)\n[sandbox: file access denied under workspace-write mode]\n[sandbox escalation hint: command]'
-      )
-    }
-    assert.deepEqual(seen, [{ mode: 'workspace-write', enforcement: 'partial', denied: true }])
-    fake.kill(jobId, undefined, 'test finished')
-    await registry.wait(jobId, 5000)
-    registry.remove(jobId)
-    assert.equal(fake.size, 0)
-  } finally {
-    await cleanup(attached?.process())
-    removeTempDir(root)
-  }
-})
-
-test('waitNiuJob kills the job on caller abort, removes its record and throws AbortError', { timeout: 10000 }, async () => {
-  const root = makeTempDir()
-  const fake = new FakeJobs()
-  const registry = asRegistry(fake)
-  let attached
-  let timer: NodeJS.Timeout | undefined
-  try {
-    const controller = new AbortController()
-    const exec = makeExec(controller.signal)
-    attached = startNiuJob(registry, args, exec, specFor(root, 'setInterval(() => {}, 1000)'), sandbox)
-    const waiting = waitNiuJob(registry, attached, exec, root, 5000, sandbox, startupFailure)
-    timer = setTimeout(() => controller.abort(), 100)
-    await assert.rejects(
-      waiting,
-      (error: unknown) => error instanceof HarnessError && error.name === 'AbortError' && error.message === 'tool call aborted' && error.code === 'ABORTED'
-    )
-    assert.equal(fake.size, 0)
-    const handle = attached.process()
-    assert.ok(handle !== undefined)
-    const result = await handle.result()
-    assert.equal(result.aborted, false)
-    assert.equal(result.timedOut, false)
-    assert.equal(handle.wasKilled(), true)
-    assert.equal(attached.stopped(), 'tool call aborted')
-  } finally {
-    if (timer !== undefined) clearTimeout(timer)
-    await cleanup(attached?.process())
-    removeTempDir(root)
-  }
-})
-
 test('a running niu job can be cancelled through its hook and settles as killed', { timeout: 10000 }, async () => {
   const root = makeTempDir()
   const fake = new FakeJobs()
@@ -262,210 +108,6 @@ test('a running niu job can be cancelled through its hook and settles as killed'
     assert.equal(attached.stopped(), 'stop it')
     assert.equal(attached.process()?.wasKilled(), true)
     fake.remove(attached.id)
-    assert.equal(fake.size, 0)
-  } finally {
-    await cleanup(attached?.process())
-    removeTempDir(root)
-  }
-})
-
-test('waitNiuJob preserves the original start failure for a missing workdir', async () => {
-  const root = makeTempDir()
-  const missing = join(root, 'does-not-exist')
-  const fake = new FakeJobs()
-  const registry = asRegistry(fake)
-  const exec = makeExec(new AbortController().signal)
-  try {
-    const attached = startNiuJob(registry, args, exec, specFor(missing, 'echo hi'), sandbox)
-    const original = attached.startError()
-    assert.ok(original instanceof Error)
-    assert.match(original.message, /working directory does not exist/)
-    assert.equal(attached.process(), undefined)
-    await assert.rejects(waitNiuJob(registry, attached, exec, missing, 3000, sandbox, startupFailure), (error: unknown) => error === original)
-    assert.equal(fake.size, 0)
-  } finally {
-    removeTempDir(root)
-  }
-})
-
-test('waitNiuJob rethrows a registry wait failure when the caller did not abort', { timeout: 10000 }, async () => {
-  const root = makeTempDir()
-  const fake = new FakeJobs()
-  const failure = new Error('registry unavailable')
-  const registry = {
-    start: (spec: JobSpec) => fake.start(spec),
-    wait: () => Promise.reject(failure),
-    kill: () => 'requested' as const,
-  } as unknown as JobRegistry
-  const exec = makeExec(new AbortController().signal)
-  let attached
-  try {
-    attached = startNiuJob(registry, args, exec, specFor(root, 'setInterval(() => {}, 1000)'), sandbox)
-    await assert.rejects(waitNiuJob(registry, attached, exec, root, 3000, sandbox, startupFailure), (error: unknown) => error === failure)
-    assert.equal(attached.stopped(), undefined)
-  } finally {
-    await cleanup(attached?.process())
-    removeTempDir(root)
-  }
-})
-
-test('waitNiuJob bounds its post-abort settlement wait by the terminate grace', { timeout: 10000 }, async () => {
-  const root = makeTempDir()
-  const fake = new FakeJobs()
-  const waits: number[] = []
-  let kills = 0
-  const registry = {
-    start: (spec: JobSpec) => fake.start(spec),
-    kill: (id: JobId, owner?: unknown, reason?: string) => {
-      kills += 1
-      return fake.kill(id, owner, reason)
-    },
-    wait: (id: JobId, timeoutMs: number, owner?: unknown, signal?: AbortSignal) => {
-      waits.push(timeoutMs)
-      return fake.wait(id, timeoutMs, owner, signal)
-    },
-    read: (id: JobId) => fake.read(id),
-    remove: (id: JobId) => fake.remove(id),
-  } as unknown as JobRegistry
-  let attached
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 60)
-  try {
-    const exec = makeExec(controller.signal)
-    attached = startNiuJob(registry, args, exec, specFor(root, 'setInterval(() => {}, 1000)', { terminateGraceMs: 150 }), sandbox)
-    const waiting = waitNiuJob(registry, attached, exec, root, 5000, sandbox, startupFailure, 250)
-    await assert.rejects(waiting, (error: unknown) => error instanceof HarnessError && error.name === 'AbortError' && error.code === 'ABORTED')
-    assert.equal(kills, 1)
-    assert.deepEqual(waits, [5000, 1250])
-    assert.equal(fake.size, 0)
-  } finally {
-    clearTimeout(timer)
-    await cleanup(attached?.process())
-    removeTempDir(root)
-  }
-})
-
-test('waitNiuJob clamps its post-abort settlement wait to the host timer limit', { timeout: 15000 }, async () => {
-  for (const graceMs of [MAX_TIMER_MS - 1000, MAX_TIMER_MS - 999, MAX_TIMER_MS]) {
-    const root = makeTempDir()
-    const fake = new FakeJobs()
-    const waits: number[] = []
-    let kills = 0
-    const registry = {
-      start: (spec: JobSpec) => fake.start(spec),
-      kill: (id: JobId, owner?: unknown, reason?: string) => {
-        kills += 1
-        return fake.kill(id, owner, reason)
-      },
-      wait: (id: JobId, timeoutMs: number, owner?: unknown, signal?: AbortSignal) => {
-        waits.push(timeoutMs)
-        return fake.wait(id, timeoutMs, owner, signal)
-      },
-      read: (id: JobId) => fake.read(id),
-      remove: (id: JobId) => fake.remove(id),
-    } as unknown as JobRegistry
-    let attached
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 60)
-    try {
-      const exec = makeExec(controller.signal)
-      attached = startNiuJob(registry, args, exec, specFor(root, 'setInterval(() => {}, 1000)', { terminateGraceMs: graceMs }), sandbox)
-      const waiting = waitNiuJob(registry, attached, exec, root, 5000, sandbox, startupFailure, graceMs)
-      await assert.rejects(waiting, (error: unknown) => error instanceof HarnessError && error.name === 'AbortError' && error.code === 'ABORTED')
-      assert.equal(kills, 1)
-      assert.deepEqual(waits, [5000, MAX_TIMER_MS])
-      assert.equal(fake.size, 0)
-    } finally {
-      clearTimeout(timer)
-      await cleanup(attached?.process())
-      removeTempDir(root)
-    }
-  }
-})
-
-test('waitNiuJob logs a cleanup failure after abort without masking ABORTED', { timeout: 10000 }, async () => {
-  const root = makeTempDir()
-  const fake = new FakeJobs()
-  const warnings: string[] = []
-  let kills = 0
-  let waits = 0
-  const registry = {
-    start: (spec: JobSpec) => fake.start(spec),
-    kill: () => {
-      kills += 1
-      return 'requested' as const
-    },
-    wait: (_id: JobId, _timeoutMs: number, _owner?: unknown, signal?: AbortSignal) => {
-      waits += 1
-      if (waits === 1) {
-        return new Promise<never>((_resolve, reject) => {
-          if (signal?.aborted) {
-            reject(new Error('aborted'))
-            return
-          }
-          signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
-        })
-      }
-      return Promise.reject(new Error('cleanup boom'))
-    },
-  } as unknown as JobRegistry
-  let attached
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 60)
-  try {
-    const exec = makeExec(controller.signal)
-    attached = startNiuJob(registry, args, exec, specFor(root, 'setInterval(() => {}, 1000)'), sandbox)
-    await assert.rejects(
-      waitNiuJob(registry, attached, exec, root, 5000, sandbox, startupFailure, 150, (message) => warnings.push(message)),
-      (error: unknown) => error instanceof HarnessError && error.name === 'AbortError' && error.code === 'ABORTED'
-    )
-    assert.equal(kills, 1)
-    assert.equal(waits, 2)
-    assert.ok(
-      warnings.some((line) => line.includes('job cleanup after abort failed') && line.includes('cleanup boom')),
-      warnings.join('\n')
-    )
-  } finally {
-    clearTimeout(timer)
-    await cleanup(attached?.process())
-    removeTempDir(root)
-  }
-})
-
-test('waitNiuJob treats an abort delivered after the registry wait resolves as cancelled', { timeout: 10000 }, async () => {
-  const root = makeTempDir()
-  const fake = new FakeJobs()
-  const controller = new AbortController()
-  let kills = 0
-  let waits = 0
-  const registry = {
-    start: (spec: JobSpec) => fake.start(spec),
-    kill: (id: JobId, owner?: unknown, reason?: string) => {
-      kills += 1
-      return fake.kill(id, owner, reason)
-    },
-    wait: (id: JobId, timeoutMs: number, owner?: unknown) => {
-      waits += 1
-      if (waits === 1) {
-        controller.abort()
-        return Promise.resolve(fake.get(id))
-      }
-      return fake.wait(id, timeoutMs, owner)
-    },
-    read: (id: JobId) => fake.read(id),
-    remove: (id: JobId) => fake.remove(id),
-  } as unknown as JobRegistry
-  let attached
-  try {
-    const exec = makeExec(controller.signal)
-    attached = startNiuJob(registry, args, exec, specFor(root, 'setInterval(() => {}, 1000)'), sandbox)
-    await assert.rejects(
-      waitNiuJob(registry, attached, exec, root, 5000, sandbox, startupFailure, 150),
-      (error: unknown) => error instanceof HarnessError && error.name === 'AbortError' && error.code === 'ABORTED'
-    )
-    assert.equal(kills, 1)
-    assert.equal(waits, 2)
-    assert.equal(attached.stopped(), 'tool call aborted')
     assert.equal(fake.size, 0)
   } finally {
     await cleanup(attached?.process())
@@ -524,6 +166,124 @@ test('job ending without an exit status or signal is reported as failed without 
     assert.equal(view.status, 'failed')
     assert.equal(view.detail, 'process ended without an exit status')
     assert.equal(view.exitCode, undefined)
+  } finally {
+    removeTempDir(root)
+  }
+})
+
+test('runForegroundNiuJob keeps a fast command out of the registry', async () => {
+  const root = makeTempDir()
+  const controlled = controlledHandle({ exitCode: 0, signal: null })
+  controlled.release()
+  let starts = 0
+  const registry = {
+    start: () => {
+      starts += 1
+      throw new Error('short foreground calls must not register a job')
+    },
+  } as unknown as JobRegistry
+  try {
+    const result = await runForegroundNiuJob(
+      registry,
+      args,
+      makeExec(new AbortController().signal),
+      specFor(root, 'ignored'),
+      root,
+      5000,
+      sandbox,
+      startupFailure,
+      { launch: () => controlled.handle }
+    )
+    assert.equal(starts, 0)
+    assert.equal(result.kind, 'foreground')
+    if (result.kind === 'foreground') {
+      assert.equal(result.exitCode, 0)
+      assert.equal(result.timedOut, false)
+    }
+  } finally {
+    removeTempDir(root)
+  }
+})
+
+test('runForegroundNiuJob promotes an exited child whose stdio pipes are still held open at the timeout', async () => {
+  const root = makeTempDir()
+  const fake = new FakeJobs()
+  const registry = asRegistry(fake)
+  const controlled = controlledHandle({ exitCode: 0, signal: null })
+  try {
+    const result = await runForegroundNiuJob(
+      registry,
+      args,
+      makeExec(new AbortController().signal),
+      specFor(root, 'ignored'),
+      root,
+      20,
+      sandbox,
+      startupFailure,
+      { launch: () => controlled.handle }
+    )
+    assert.equal(result.kind, 'promoted')
+    if (result.kind === 'promoted') assert.match(String(result.jobId), /^niu-/)
+    assert.equal(fake.size, 1)
+  } finally {
+    removeTempDir(root)
+  }
+})
+
+test('runForegroundNiuJob kills the process when job registration is refused at timeout', async () => {
+  const root = makeTempDir()
+  let release!: () => void
+  const done = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const killReasons: string[] = []
+  const empty = { text: '', truncated: false }
+  const handle: ProcessHandle = {
+    child: { exitCode: null, signalCode: null } as unknown as ProcessHandle['child'],
+    done,
+    observed: {
+      stdout: { readFrom: (from: number) => ({ text: '', nextOffset: from, lossy: false }) },
+      stderr: { readFrom: (from: number) => ({ text: '', nextOffset: from, lossy: false }) },
+    },
+    wasKilled: () => killReasons.length > 0,
+    spawnError: () => undefined,
+    kill: (reason: string) => {
+      killReasons.push(reason)
+      release()
+    },
+    result: async () => {
+      await done
+      return { exitCode: null, signal: 'SIGTERM', timedOut: false, aborted: false, stdout: empty, stderr: empty }
+    },
+  }
+  const warnings: string[] = []
+  const registry = {
+    start: () => {
+      throw new Error('registry closed')
+    },
+  } as unknown as JobRegistry
+  try {
+    const result = await runForegroundNiuJob(
+      registry,
+      args,
+      makeExec(new AbortController().signal),
+      specFor(root, 'ignored'),
+      root,
+      20,
+      sandbox,
+      startupFailure,
+      { launch: () => handle, warn: (message) => warnings.push(message) }
+    )
+    assert.equal(result.kind, 'foreground')
+    if (result.kind === 'foreground') {
+      assert.equal(result.timedOut, true)
+      assert.equal(result.signal, 'SIGTERM')
+    }
+    assert.deepEqual(killReasons, ['timed out after 20ms'])
+    assert.ok(
+      warnings.some((line) => line.includes('job registration refused on timeout') && line.includes('registry closed')),
+      warnings.join('\n')
+    )
   } finally {
     removeTempDir(root)
   }

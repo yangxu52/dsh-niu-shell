@@ -230,7 +230,7 @@ test('enableRunInBackground=false kills on timeout instead of promoting', { skip
   assert.match(renderForegroundResult(result), /\[timed out after 100ms\]/)
 })
 
-test('aborting a job-backed foreground command cleans up the job', { skip, timeout: 30000 }, async () => {
+test('aborting a foreground command with jobs available cleans up without registering a job', { skip, timeout: 30000 }, async () => {
   const jobs = new FakeJobs()
   const h = harness(jobs)
   const controller = new AbortController()

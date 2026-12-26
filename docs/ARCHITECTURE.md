@@ -114,7 +114,7 @@
 
 1. `execute.ts` 校验参数，解析会话 cwd 与目标 `workdir`，获取当前沙箱策略并处理可能的权限升级审批，再按策略决定是否用沙箱包装 argv。
 2. 未受限时启动 `niu.exe -c <command>`；受限时启动沙箱返回的 argv。命令始终作为单个参数传入，不经过 shell 拼接。
-3. 无后台需求时直接 `spawn` 并受 `timeoutMs` 约束；`run_in_background` 立即创建 job 并返回 `jobId`，不设超时；后台可用且开启 `promoteOnTimeout` 时，前台调用也纳入 job 管理，超时后继续在后台运行并返回 `promoted`。
+3. 无后台需求时直接 `spawn` 并受 `timeoutMs` 约束；`run_in_background` 立即创建 job 并返回 `jobId`，不设超时；后台可用且开启 `promoteOnTimeout` 时，前台调用直接启动进程但不预先注册 job，只有到达 `timeoutMs` 仍在运行时才把现有进程交给 job 注册表并返回 `promoted`，短命令不产生 job 事件。
 4. 超时、取消与终止走统一进程树终止路径：优先 `%SystemRoot%\System32\taskkill.exe /F /T /PID <pid>`，失败回退 `child.kill()`，超过 `terminateGraceMs` 后再次强杀并销毁流。
 5. 输出由 `OutputStreamBuffer` 捕获：每个流保留尾部 `outputTailBytes` 字节，超出时写入 spill 文件，最多 `outputSpillBytes` 字节；超过上限只保留前缀并置 `spillTruncated`。stdout/stderr 使用 UTF-8 解码，非零退出码作为正常结果渲染。
 6. 结果经 `tool/render.ts`（前台）或 `jobs/render.ts`（后台）格式化为模型可见文本；沙箱拒绝、runner 失败和升级提示由沙箱结果分类补充。

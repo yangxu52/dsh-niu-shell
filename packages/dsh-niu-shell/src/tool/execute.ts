@@ -1,7 +1,7 @@
 import type { JobRegistry } from '@deepseek-ai/dsh-jobs'
 import { ToolArgsError, ToolContextUnavailableError, type ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { canPromoteOnTimeout, type NiuConfig } from '../config.js'
-import { startNiuJob, waitNiuJob } from '../jobs/background.js'
+import { runForegroundNiuJob, startNiuJob } from '../jobs/background.js'
 import { commandLineProblem } from '../process/command-line.js'
 import { buildEnv } from '../process/environment.js'
 import { launchProcess, type LaunchSpec, type ProcessHandle } from '../process/launch.js'
@@ -120,25 +120,7 @@ export async function executeNiu(options: ExecuteNiuOptions, rawArgs: unknown, e
   }
 
   if (jobs !== undefined && canPromoteOnTimeout(config, true)) {
-    let attached
-    try {
-      attached = startNiuJob(jobs, args, exec, { ...baseSpec, timeoutMs: 0 }, sandbox, jobOptions)
-    } catch (error) {
-      ctx.logger?.warn?.(`niu: job registration refused, running in the foreground with the timeout kill instead: ${String(error)}`)
-    }
-    if (attached !== undefined) {
-      return waitNiuJob(
-        jobs,
-        attached,
-        exec,
-        workdir,
-        timeoutMs,
-        sandbox,
-        (error) => describeStartupError(error, runtime.executable),
-        config.terminateGraceMs,
-        jobOptions.warn
-      )
-    }
+    return runForegroundNiuJob(jobs, args, exec, baseSpec, workdir, timeoutMs, sandbox, (error) => describeStartupError(error, runtime.executable), jobOptions)
   }
 
   let proc: ProcessHandle

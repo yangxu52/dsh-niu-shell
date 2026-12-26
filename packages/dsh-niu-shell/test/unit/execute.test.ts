@@ -135,32 +135,27 @@ test('run_in_background=true without a job registry fails with ToolContextUnavai
   assert.equal(launchState.specs.length, 0)
 })
 
-test('a refused job registration falls back to a foreground process with a timeout kill', async () => {
+test('a short foreground command does not register a background job', async () => {
   launchState.specs.length = 0
-  const warnings: string[] = []
   let starts = 0
   const jobs = {
     start: () => {
       starts += 1
-      throw new Error('registry closed')
+      throw new Error('short foreground calls must not register a job')
     },
   } as unknown as JobRegistry
   const result = await executeNiu(
-    { ctx: context({ jobs }, warnings), config: DEFAULT_CONFIG, runtime, support: undefined },
-    { description: 'Fallback', command: 'echo fallback', timeoutMs: 800 },
+    { ctx: context({ jobs }), config: DEFAULT_CONFIG, runtime, support: undefined },
+    { description: 'Quick', command: 'echo quick', timeoutMs: 800 },
     exec()
   )
-  assert.equal(starts, 1)
+  assert.equal(starts, 0)
   assert.equal(result.kind, 'foreground')
   if (result.kind === 'foreground') {
     assert.equal(result.timeoutMs, 800)
     assert.equal(result.exitCode, 0)
   }
   assert.equal(launchState.specs.length, 1)
-  assert.equal(launchState.specs[0]?.timeoutMs, 800)
+  assert.equal(launchState.specs[0]?.timeoutMs, 0)
   assert.ok(launchState.specs[0]?.signal instanceof AbortSignal)
-  assert.ok(
-    warnings.some((line) => line.includes('job registration refused') && line.includes('registry closed')),
-    warnings.join('\n')
-  )
 })

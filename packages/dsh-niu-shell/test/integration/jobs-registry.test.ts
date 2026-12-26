@@ -207,15 +207,19 @@ test('a background job that already finished keeps its result when a late kill i
   }
 })
 
-test('a foreground call that settles inside its timeout removes its internal registry record', { skip, timeout: 30000 }, async () => {
+test('a short foreground call does not appear in the job registry or emit job events', { skip, timeout: 30000 }, async () => {
   const h = harness()
   try {
+    const events: string[] = []
+    const unsubscribe = h.registry.events.subscribe({ owners: 'all' }, (event) => events.push(event.type))
     const result = await h.run({ description: 'Quick foreground', command: 'echo quick', timeoutMs: 5000 })
+    unsubscribe()
     assert.equal(result.kind, 'foreground')
     if (result.kind !== 'foreground') throw new Error('expected a foreground result')
     assert.equal(result.exitCode, 0)
     assert.equal(result.stdout.text, 'quick\n')
     assert.deepEqual(h.registry.list(), [])
+    assert.deepEqual(events, [])
   } finally {
     await h.dispose()
   }
@@ -246,7 +250,7 @@ test('an owned background job is visible and controllable only through its own s
   }
 })
 
-test('aborting a foreground call removes its real registry job at default and maximum termination grace', { skip, timeout: 60000 }, async () => {
+test('aborting a foreground call does not leave a registry job at default or maximum termination grace', { skip, timeout: 60000 }, async () => {
   for (const terminateGraceMs of [DEFAULT_CONFIG.terminateGraceMs, MAX_TIMER_MS]) {
     const h = harness()
     try {
