@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.3.2](https://github.com/yangxu52/dsh-niu-shell/compare/dsh-niu-shell@0.3.1...dsh-niu-shell@0.3.2) (2026-12-26)
+
+**更新重点 Highlight**
+
+本版本修复短前台 niu 命令被显示为后台任务的问题；现在只有到达超时且仍在运行的命令才会转入后台，短命令保持前台执行。
+
+This release fixes short foreground niu commands appearing as background jobs; only commands still running at timeout are promoted, while quick commands stay in the foreground.
+
+- **前台任务显示 / Foreground jobs**: 短前台命令不再注册为后台任务，超时仍在运行的命令才会转入后台。
+- **Foreground jobs**: Short foreground commands are no longer registered as background jobs; only commands still running at timeout are promoted.
+
+---
+
+### Bug Fixes
+
+- avoid registering short foreground niu commands as jobs ([234c2fa](https://github.com/yangxu52/dsh-niu-shell/commit/234c2fad1dfffdeb7d82231998c2d0c66a83544e))
+
+### Miscellaneous Chores
+
+- move the plugin package to packages/dsh-niu-shell ([6654b77](https://github.com/yangxu52/dsh-niu-shell/commit/6654b77cec19544475263cfb93e752ff2c8e08c5))
+
 ## [0.3.1](https://github.com/yangxu52/dsh-niu-shell/compare/v0.3.0...v0.3.1) (2026-12-25)
 
 **更新重点 Highlight**
