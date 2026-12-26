@@ -1,0 +1,34 @@
+import { TOO_LONG_GUIDANCE } from '../core/process/command-line.js'
+
+const NOT_STARTED_CODES = new Set(['ENOENT', 'EACCES', 'EPERM', 'EFTYPE', 'EINVAL', 'UNKNOWN'])
+
+function guidanceFor(executable: string, permission: boolean): string {
+  if (permission) {
+    return `Could not start niu.exe at ${executable}: permission denied. ` + 'Check the file permissions and the runtimePath setting, then retry.'
+  }
+  return (
+    `Could not start niu.exe at ${executable}: the file does not exist or cannot be executed. ` +
+    'Check the runtimePath setting or run /niu install, then retry.'
+  )
+}
+
+export function describeStartupError(error: unknown, executable: string): Error {
+  const source = error instanceof Error ? error : new Error(String(error))
+  const message = source.message
+  const rawCode = (source as unknown as { code?: unknown }).code
+  const code = typeof rawCode === 'string' ? rawCode : undefined
+  const syscall = (source as { syscall?: unknown }).syscall
+
+  let guidance: string | undefined
+  if (code === 'ENAMETOOLONG' || code === 'E2BIG' || message.includes('ENAMETOOLONG')) {
+    guidance = TOO_LONG_GUIDANCE
+  } else if (code !== undefined && NOT_STARTED_CODES.has(code) && (syscall === undefined || syscall === 'spawn' || String(syscall).startsWith('spawn '))) {
+    guidance = guidanceFor(executable, code === 'EACCES' || code === 'EPERM')
+  }
+  if (guidance !== undefined) {
+    const replacement = new Error(guidance, { cause: source }) as NodeJS.ErrnoException
+    replacement.code = code
+    return replacement
+  }
+  return source
+}
