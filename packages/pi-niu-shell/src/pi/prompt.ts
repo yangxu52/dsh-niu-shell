@@ -29,16 +29,16 @@ export const DESCRIPTION = [
 
 export const PROMPT_SECTION = [
   '## Shell choice (niu)',
-  'When the `niu` tool is available to the current agent, use it by default for bash-like command-line work on this Windows host: pipelines, loops, scripts, Unix utilities, git, builds and tests. Use the PowerShell tool only when the task specifically requires PowerShell semantics or APIs (for example, .NET, registry, services, CIM/WMI, remoting); do not use it merely as a generic command launcher.',
+  'When the `niu` tool is available to the current agent, use it by default for bash-like command-line work on this Windows host: pipelines, loops, scripts, Unix utilities, git, builds and tests. Use the built-in `bash` tool only when `niu` is unavailable; do not use it as a generic command launcher.',
 ].join('\n')
 
 export const UNAVAILABLE_DESCRIPTION =
   'Unavailable: the niu runtime is not installed or could not be located, so this tool cannot run commands. ' +
-  'Every call fails with the checked paths and how to recover. Use the PowerShell tool until the niu runtime is available.'
+  'Every call fails with the checked paths and how to recover. Use the built-in `bash` tool until the niu runtime is available.'
 
 export const UNAVAILABLE_SECTION = [
   '## Shell choice (niu unavailable)',
-  'The niu tool is unavailable on this host because its runtime is not installed or could not be located: do not call it; use the PowerShell tool for shell work until the niu runtime is available.',
+  'The niu tool is unavailable on this host because its runtime is not installed or could not be located: do not call it; use the built-in `bash` tool for shell work until the niu runtime is available.',
 ].join('\n')
 
 export interface RuntimeFailure {
@@ -50,6 +50,6 @@ export function unavailableMessage(failure: RuntimeFailure): string {
   const lines = ['The niu runtime is unavailable, so the niu tool cannot run commands.']
   if (failure.runtimePath) lines.push(`Configured runtimePath: ${failure.runtimePath}`)
   lines.push(`Details: ${failure.detail}`)
-  lines.push('Run /niu install or fix runtimePath in ~/.pi/agent/niu/config.json, then retry. Use the PowerShell tool until niu is available.')
+  lines.push('Run /niu install or fix runtimePath in ~/.pi/agent/niu/config.json, then retry. Use the built-in `bash` tool until niu is available.')
   return lines.join('\n')
 }
