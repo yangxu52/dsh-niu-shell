@@ -12,13 +12,13 @@
     "windows",
     "shell"
   ],
-  "homepage": "https://github.com/yangxu52/dsh-niu-shell#readme",
+  "homepage": "https://github.com/gravtide/niu-shell#readme",
   "bugs": {
-    "url": "https://github.com/yangxu52/dsh-niu-shell/issues"
+    "url": "https://github.com/gravtide/niu-shell/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yangxu52/dsh-niu-shell.git",
+    "url": "git+https://github.com/gravtide/niu-shell.git",
     "directory": "packages/pi-niu-shell"
   },
   "license": "Apache-2.0",

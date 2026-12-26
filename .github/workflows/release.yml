@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ['dsh-niu-shell@*']
+    tags: ['*@*.*.*']
 
 permissions:
   contents: write
@@ -29,16 +29,41 @@ jobs:
       - name: Install dependencies
         run: pnpm ci
 
-      - name: Verify tag matches package version
-        id: verify
-        shell: pwsh
+      - name: Resolve package from tag
+        id: package
+        shell: bash
         run: |
-          $tag = $env:GITHUB_REF_NAME
-          $version = (Get-Content packages/dsh-niu-shell/package.json -Raw | ConvertFrom-Json).version
-          if ($tag -ne "dsh-niu-shell@$version") {
-            throw "Tag '$tag' does not match package version 'dsh-niu-shell@$version'."
-          }
-          "prerelease=$($version.Contains('-'))" >> $env:GITHUB_OUTPUT
+          tag="${GITHUB_REF_NAME}"
+          package_dir="${tag%@*}"
+          version="${tag##*@}"
+          package_json="packages/${package_dir}/package.json"
+
+          if [[ "${package_dir}" == "${tag}" || -z "${package_dir}" || -z "${version}" ]]; then
+            echo "::error::Tag must use the format <package-directory>@<version>, for example dsh-niu-shell@0.3.2."
+            exit 1
+          fi
+
+          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version in tag '${tag}'."
+            exit 1
+          fi
+
+          if [[ ! -f "${package_json}" ]]; then
+            echo "::error::Package directory '${package_dir}' does not exist under packages/."
+            exit 1
+          fi
+
+          package_name="$(node -p "require('./${package_json}').name")"
+          package_version="$(node -p "require('./${package_json}').version")"
+
+          if [[ "${package_version}" != "${version}" ]]; then
+            echo "::error::Tag version '${version}' does not match ${package_json} version '${package_version}'."
+            exit 1
+          fi
+
+          echo "dir=${package_dir}" >> "${GITHUB_OUTPUT}"
+          echo "name=${package_name}" >> "${GITHUB_OUTPUT}"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
       - name: Run type check
         run: pnpm run typecheck
@@ -52,22 +77,26 @@ jobs:
       - name: Run tests
         run: pnpm test
 
-      - name: Publish to npm
-        shell: pwsh
-        working-directory: packages/dsh-niu-shell
+      - name: Build package
+        run: pnpm --filter ./packages/${{ steps.package.outputs.dir }}... run build
+
+      - name: Publish package
+        shell: bash
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          PACKAGE_VERSION: ${{ steps.package.outputs.version }}
         run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $distTag = 'latest'
-          if ($version -match '^[0-9]+\.[0-9]+\.[0-9]+-([a-z][a-z0-9-]*)') {
-            $distTag = $Matches[1]
-          }
-          pnpm publish --access public --no-git-checks --tag $distTag
+          tag="latest"
+          if [[ "${PACKAGE_VERSION}" == *-* ]]; then
+            tag="${PACKAGE_VERSION#*-}"
+            tag="${tag%%.*}"
+          fi
+          pnpm --filter ./packages/${{ steps.package.outputs.dir }} publish --access public --no-git-checks --tag "${tag}"
 
-      - name: Create GitHub release
+      - name: Create release for tag
         uses: softprops/action-gh-release@v3
         with:
-          name: ${{ github.ref_name }}
-          prerelease: ${{ steps.verify.outputs.prerelease == 'true' }}
-          generate_release_notes: true
+          name: ${{ steps.package.outputs.name }} v${{ steps.package.outputs.version }}
+          prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') }}
+          body: |
+            Please refer to [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/packages/${{ steps.package.outputs.dir }}/CHANGELOG.md) for details.

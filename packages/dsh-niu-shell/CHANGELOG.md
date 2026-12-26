@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.3.2](https://github.com/yangxu52/dsh-niu-shell/compare/dsh-niu-shell@0.3.1...dsh-niu-shell@0.3.2) (2026-12-26)
+## [0.3.2](https://github.com/gravtide/niu-shell/compare/dsh-niu-shell@0.3.1...dsh-niu-shell@0.3.2) (2026-12-26)
 
 **更新重点 Highlight**
 
@@ -15,13 +15,13 @@ This release fixes short foreground niu commands appearing as background jobs; o
 
 ### Bug Fixes
 
-- avoid registering short foreground niu commands as jobs ([234c2fa](https://github.com/yangxu52/dsh-niu-shell/commit/234c2fad1dfffdeb7d82231998c2d0c66a83544e))
+- avoid registering short foreground niu commands as jobs ([234c2fa](https://github.com/gravtide/niu-shell/commit/234c2fad1dfffdeb7d82231998c2d0c66a83544e))
 
 ### Miscellaneous Chores
 
-- move the plugin package to packages/dsh-niu-shell ([6654b77](https://github.com/yangxu52/dsh-niu-shell/commit/6654b77cec19544475263cfb93e752ff2c8e08c5))
+- move the plugin package to packages/dsh-niu-shell ([6654b77](https://github.com/gravtide/niu-shell/commit/6654b77cec19544475263cfb93e752ff2c8e08c5))
 
-## [0.3.1](https://github.com/yangxu52/dsh-niu-shell/compare/v0.3.0...v0.3.1) (2026-12-25)
+## [0.3.1](https://github.com/gravtide/niu-shell/compare/v0.3.0...v0.3.1) (2026-12-25)
 
 **更新重点 Highlight**
 
@@ -36,9 +36,9 @@ This release fixes the settings page showing false automatic-install progress af
 
 ### Bug Fixes
 
-- stop false auto-install progress for older versions ([9779d13](https://github.com/yangxu52/dsh-niu-shell/commit/9779d13459f48cfbac9c0e67353f4ccc10a7c1b5))
+- stop false auto-install progress for older versions ([9779d13](https://github.com/gravtide/niu-shell/commit/9779d13459f48cfbac9c0e67353f4ccc10a7c1b5))
 
-## [0.3.0](https://github.com/yangxu52/dsh-niu-shell/compare/v0.2.2...v0.3.0) (2026-12-25)
+## [0.3.0](https://github.com/gravtide/niu-shell/compare/v0.2.2...v0.3.0) (2026-12-25)
 
 **更新重点 Highlight**
 
@@ -61,20 +61,20 @@ This release moves the niu runtime to plugin-managed downloads: it is no longer 
 
 ### Features
 
-- replace bundled niu payload with managed runtime ([42b518d](https://github.com/yangxu52/dsh-niu-shell/commit/42b518dc9e2ba179270eaef3596d5ca78191d014))
-- redesign runtime configuration UI ([85a83b4](https://github.com/yangxu52/dsh-niu-shell/commit/85a83b4e8ad254e8a4e46928aefbd94e99d7f150))
+- replace bundled niu payload with managed runtime ([42b518d](https://github.com/gravtide/niu-shell/commit/42b518dc9e2ba179270eaef3596d5ca78191d014))
+- redesign runtime configuration UI ([85a83b4](https://github.com/gravtide/niu-shell/commit/85a83b4e8ad254e8a4e46928aefbd94e99d7f150))
 
 ### Documentation
 
-- rewrite runtime and configuration documentation ([cdf5610](https://github.com/yangxu52/dsh-niu-shell/commit/cdf5610ecea439d59ca462e2e7f7aeb0aa37490d))
+- rewrite runtime and configuration documentation ([cdf5610](https://github.com/gravtide/niu-shell/commit/cdf5610ecea439d59ca462e2e7f7aeb0aa37490d))
 
 ### Miscellaneous Chores
 
-- bump [@deepseek-ai](https://github.com/deepseek-ai) dependencies to 0.3.0-rc.5 ([a99c029](https://github.com/yangxu52/dsh-niu-shell/commit/a99c0291438a8dcebe35869749d003e3fee00c18))
-- restrict DSH compatibility to 0.3x, 0.4.x ([4d1542c](https://github.com/yangxu52/dsh-niu-shell/commit/4d1542ce014a96c476dfd4f69b4129de452abdd0))
-- update non-major dependencies ([e8ce01b](https://github.com/yangxu52/dsh-niu-shell/commit/e8ce01b2e4cca8054eeff8435eb63fd6cbfa5781))
+- bump [@deepseek-ai](https://github.com/deepseek-ai) dependencies to 0.3.0-rc.5 ([a99c029](https://github.com/gravtide/niu-shell/commit/a99c0291438a8dcebe35869749d003e3fee00c18))
+- restrict DSH compatibility to 0.3x, 0.4.x ([4d1542c](https://github.com/gravtide/niu-shell/commit/4d1542ce014a96c476dfd4f69b4129de452abdd0))
+- update non-major dependencies ([e8ce01b](https://github.com/gravtide/niu-shell/commit/e8ce01b2e4cca8054eeff8435eb63fd6cbfa5781))
 
-## [0.2.2](https://github.com/yangxu52/dsh-niu-shell/compare/v0.2.1...v0.2.2) (2026-12-24)
+## [0.2.2](https://github.com/gravtide/niu-shell/compare/v0.2.1...v0.2.2) (2026-12-24)
 
 **更新重点 Highlight**
 
@@ -91,18 +91,18 @@ This release adds a plugin configuration page for dsh-niu-shell: edit every sett
 
 ### Features
 
-- add plugin configuration page ([1ed1126](https://github.com/yangxu52/dsh-niu-shell/commit/1ed112625f5a7986c79251f0ff4f5979e78b8b33))
-- group the config form and share validation rules ([1467410](https://github.com/yangxu52/dsh-niu-shell/commit/146741003d24cf4d1255e8282246e87e9b4889b2))
+- add plugin configuration page ([1ed1126](https://github.com/gravtide/niu-shell/commit/1ed112625f5a7986c79251f0ff4f5979e78b8b33))
+- group the config form and share validation rules ([1467410](https://github.com/gravtide/niu-shell/commit/146741003d24cf4d1255e8282246e87e9b4889b2))
 
 ### Bug Fixes
 
-- make config fields volatile for settings forms ([78b6709](https://github.com/yangxu52/dsh-niu-shell/commit/78b67097cdba51f0e19411c6d64a97c3d331c4c5))
+- make config fields volatile for settings forms ([78b6709](https://github.com/gravtide/niu-shell/commit/78b67097cdba51f0e19411c6d64a97c3d331c4c5))
 
 ### Documentation
 
-- add plugin market submission notice and CLI install command ([33883ac](https://github.com/yangxu52/dsh-niu-shell/commit/33883ac3da952fa06e5f164a72166fb88557595f))
+- add plugin market submission notice and CLI install command ([33883ac](https://github.com/gravtide/niu-shell/commit/33883ac3da952fa06e5f164a72166fb88557595f))
 
-## [0.2.1](https://github.com/yangxu52/dsh-niu-shell/compare/v0.2.0...v0.2.1) (2026-12-18)
+## [0.2.1](https://github.com/gravtide/niu-shell/compare/v0.2.0...v0.2.1) (2026-12-18)
 
 **更新重点 Highlight**
 
@@ -119,19 +119,19 @@ This release rewrites the `niu` tool description and system prompt section: each
 
 ### Features
 
-- refine niu shell prompt guidance ([a251534](https://github.com/yangxu52/dsh-niu-shell/commit/a251534dbc9e964200dca9be85ad09f5ef92fde0))
+- refine niu shell prompt guidance ([a251534](https://github.com/gravtide/niu-shell/commit/a251534dbc9e964200dca9be85ad09f5ef92fde0))
 
 ### Bug Fixes
 
-- restrict DSH compatibility to 0.3.x prerelease lines ([2e026b7](https://github.com/yangxu52/dsh-niu-shell/commit/2e026b72a6b9d013328178e7f831ec0d7cc669b8))
+- restrict DSH compatibility to 0.3.x prerelease lines ([2e026b7](https://github.com/gravtide/niu-shell/commit/2e026b72a6b9d013328178e7f831ec0d7cc669b8))
 
 ### Miscellaneous Chores
 
-- bump [@deepseek-ai](https://github.com/deepseek-ai) dependencies to 0.3.0-rc.3 ([9608086](https://github.com/yangxu52/dsh-niu-shell/commit/9608086bca007e66ffcf165e26ded10e23c18a27))
-- bump pnpm to 12.29.0 ([5758f07](https://github.com/yangxu52/dsh-niu-shell/commit/5758f071087ea282d7679861c27567e41e4345ea))
-- manage [@deepseek-ai](https://github.com/deepseek-ai) dependencies with pnpm catalog ([a25cdbf](https://github.com/yangxu52/dsh-niu-shell/commit/a25cdbfb0093da43c6e4c7d73687cfbea3f89173))
+- bump [@deepseek-ai](https://github.com/deepseek-ai) dependencies to 0.3.0-rc.3 ([9608086](https://github.com/gravtide/niu-shell/commit/9608086bca007e66ffcf165e26ded10e23c18a27))
+- bump pnpm to 12.29.0 ([5758f07](https://github.com/gravtide/niu-shell/commit/5758f071087ea282d7679861c27567e41e4345ea))
+- manage [@deepseek-ai](https://github.com/deepseek-ai) dependencies with pnpm catalog ([a25cdbf](https://github.com/gravtide/niu-shell/commit/a25cdbfb0093da43c6e4c7d73687cfbea3f89173))
 
-## [0.2.0](https://github.com/yangxu52/dsh-niu-shell/compare/v0.1.1...v0.2.0) (2026-12-16)
+## [0.2.0](https://github.com/gravtide/niu-shell/compare/v0.1.1...v0.2.0) (2026-12-16)
 
 **更新重点 Highlight**
 
@@ -148,43 +148,43 @@ This release keeps the tool name and main argument contract unchanged and focuse
 
 ### Features
 
-- strengthen niu shell guidance ([8f470e4](https://github.com/yangxu52/dsh-niu-shell/commit/8f470e42739350d54caf873661ee5ba5da7352b0))
+- strengthen niu shell guidance ([8f470e4](https://github.com/gravtide/niu-shell/commit/8f470e42739350d54caf873661ee5ba5da7352b0))
 
 ### Bug Fixes
 
-- align unavailable tool parameters and presentation ([ec7e8a8](https://github.com/yangxu52/dsh-niu-shell/commit/ec7e8a85a2e5c77a129131d52bdb70f69c81634a))
-- bound timer settings and validate cross-field config limits ([18b0709](https://github.com/yangxu52/dsh-niu-shell/commit/18b07097db433e7a83bfea881fe6d87aea110915))
-- carry sandbox notes into promoted job results ([291b925](https://github.com/yangxu52/dsh-niu-shell/commit/291b925cb0dcf7370d3e4320f73e89abed37087f))
-- classify job outcomes from the recorded exit status ([82fb53c](https://github.com/yangxu52/dsh-niu-shell/commit/82fb53c74b74fe41c5f4cebd1dcf6dd04d34f999))
-- classify startup errors and bound abort cleanup ([87edd78](https://github.com/yangxu52/dsh-niu-shell/commit/87edd788f3ca45e2a24aa7567c2b90e0a68e588f))
-- classify unadvertised argument errors as tool argument errors ([14d1f34](https://github.com/yangxu52/dsh-niu-shell/commit/14d1f343c38e3a6e37742a5e6b46bb2aff68f403))
-- disable timeout promotion when background execution is disabled ([69e35b3](https://github.com/yangxu52/dsh-niu-shell/commit/69e35b3f8a540e780108b9ce9e2bdf1bd9578fa1))
-- harden abort cleanup, escalation validation and running-job output ([3566445](https://github.com/yangxu52/dsh-niu-shell/commit/3566445e23d58ce31ccc658c848016fe650a3122))
-- harden tree termination and grace cleanup ([f27735c](https://github.com/yangxu52/dsh-niu-shell/commit/f27735c5d7d69b9e07fa3e998d2a0afd39019537))
-- keep split UTF-8 sequences intact across reads ([ae8d119](https://github.com/yangxu52/dsh-niu-shell/commit/ae8d1197aea08bbd5fc58f912930ec268d199a92))
-- make tool registration follow the fiber lifecycle ([a7c1c81](https://github.com/yangxu52/dsh-niu-shell/commit/a7c1c8134fff3caf642099fa9be047956fe99fd2))
-- preserve the ABORTED code on cancelled tool calls ([5b87dd9](https://github.com/yangxu52/dsh-niu-shell/commit/5b87dd9b0f436fcba437df8ff76346b6da531889))
-- remove partial spill files after write failures ([bdb6170](https://github.com/yangxu52/dsh-niu-shell/commit/bdb6170771e29185e876a89aa327bd446e55a94c))
-- report capped spills as partial output ([1a68f52](https://github.com/yangxu52/dsh-niu-shell/commit/1a68f52c9ebc8b75ceb793c8bbf720dcc4de289a))
-- report unknown exit status without a success pill ([9b8041c](https://github.com/yangxu52/dsh-niu-shell/commit/9b8041c88862a4fdc3400a093aed7fd93983b4b8))
-- unify shell guidance and honor promptGuidance everywhere ([59be412](https://github.com/yangxu52/dsh-niu-shell/commit/59be412ed37eef973e11649d4a8752947e0eab45))
+- align unavailable tool parameters and presentation ([ec7e8a8](https://github.com/gravtide/niu-shell/commit/ec7e8a85a2e5c77a129131d52bdb70f69c81634a))
+- bound timer settings and validate cross-field config limits ([18b0709](https://github.com/gravtide/niu-shell/commit/18b07097db433e7a83bfea881fe6d87aea110915))
+- carry sandbox notes into promoted job results ([291b925](https://github.com/gravtide/niu-shell/commit/291b925cb0dcf7370d3e4320f73e89abed37087f))
+- classify job outcomes from the recorded exit status ([82fb53c](https://github.com/gravtide/niu-shell/commit/82fb53c74b74fe41c5f4cebd1dcf6dd04d34f999))
+- classify startup errors and bound abort cleanup ([87edd78](https://github.com/gravtide/niu-shell/commit/87edd788f3ca45e2a24aa7567c2b90e0a68e588f))
+- classify unadvertised argument errors as tool argument errors ([14d1f34](https://github.com/gravtide/niu-shell/commit/14d1f343c38e3a6e37742a5e6b46bb2aff68f403))
+- disable timeout promotion when background execution is disabled ([69e35b3](https://github.com/gravtide/niu-shell/commit/69e35b3f8a540e780108b9ce9e2bdf1bd9578fa1))
+- harden abort cleanup, escalation validation and running-job output ([3566445](https://github.com/gravtide/niu-shell/commit/3566445e23d58ce31ccc658c848016fe650a3122))
+- harden tree termination and grace cleanup ([f27735c](https://github.com/gravtide/niu-shell/commit/f27735c5d7d69b9e07fa3e998d2a0afd39019537))
+- keep split UTF-8 sequences intact across reads ([ae8d119](https://github.com/gravtide/niu-shell/commit/ae8d1197aea08bbd5fc58f912930ec268d199a92))
+- make tool registration follow the fiber lifecycle ([a7c1c81](https://github.com/gravtide/niu-shell/commit/a7c1c8134fff3caf642099fa9be047956fe99fd2))
+- preserve the ABORTED code on cancelled tool calls ([5b87dd9](https://github.com/gravtide/niu-shell/commit/5b87dd9b0f436fcba437df8ff76346b6da531889))
+- remove partial spill files after write failures ([bdb6170](https://github.com/gravtide/niu-shell/commit/bdb6170771e29185e876a89aa327bd446e55a94c))
+- report capped spills as partial output ([1a68f52](https://github.com/gravtide/niu-shell/commit/1a68f52c9ebc8b75ceb793c8bbf720dcc4de289a))
+- report unknown exit status without a success pill ([9b8041c](https://github.com/gravtide/niu-shell/commit/9b8041c88862a4fdc3400a093aed7fd93983b4b8))
+- unify shell guidance and honor promptGuidance everywhere ([59be412](https://github.com/gravtide/niu-shell/commit/59be412ed37eef973e11649d4a8752947e0eab45))
 
 ### Documentation
 
-- add architecture overview ([71aa0c1](https://github.com/yangxu52/dsh-niu-shell/commit/71aa0c1b77c43dc889a1003f22042413d6b62ca6))
-- align README and architecture with the hardened behavior ([2a7d623](https://github.com/yangxu52/dsh-niu-shell/commit/2a7d623d09ebdc333f5a41de4f9e19cd8e9386d7))
+- add architecture overview ([71aa0c1](https://github.com/gravtide/niu-shell/commit/71aa0c1b77c43dc889a1003f22042413d6b62ca6))
+- align README and architecture with the hardened behavior ([2a7d623](https://github.com/gravtide/niu-shell/commit/2a7d623d09ebdc333f5a41de4f9e19cd8e9386d7))
 
 ### Code Refactoring
 
-- derive configuration defaults from a single field table ([f6c4637](https://github.com/yangxu52/dsh-niu-shell/commit/f6c4637cc3c9732576c1ac47b17f5b96aa48f2d7))
-- restore tool to jobs and sandbox dependency direction ([de0e6b2](https://github.com/yangxu52/dsh-niu-shell/commit/de0e6b23ad3776f07917018b7d68ec4843c300a4))
-- tighten result, sandbox helper and process types ([137a574](https://github.com/yangxu52/dsh-niu-shell/commit/137a5742c55219e61f76f581b4dbbf7ca2566549))
+- derive configuration defaults from a single field table ([f6c4637](https://github.com/gravtide/niu-shell/commit/f6c4637cc3c9732576c1ac47b17f5b96aa48f2d7))
+- restore tool to jobs and sandbox dependency direction ([de0e6b2](https://github.com/gravtide/niu-shell/commit/de0e6b23ad3776f07917018b7d68ec4843c300a4))
+- tighten result, sandbox helper and process types ([137a574](https://github.com/gravtide/niu-shell/commit/137a5742c55219e61f76f581b4dbbf7ca2566549))
 
 ### Tests
 
-- cover tool definitions, real job registry and runtime edge cases ([fd01ff3](https://github.com/yangxu52/dsh-niu-shell/commit/fd01ff3a822c237007ec060e8d55204f7e98ed35))
+- cover tool definitions, real job registry and runtime edge cases ([fd01ff3](https://github.com/gravtide/niu-shell/commit/fd01ff3a822c237007ec060e8d55204f7e98ed35))
 
-## [0.1.1](https://github.com/yangxu52/dsh-niu-shell/compare/v0.1.0...v0.1.1) (2026-12-16)
+## [0.1.1](https://github.com/gravtide/niu-shell/compare/v0.1.0...v0.1.1) (2026-12-16)
 
 **更新重点 Highlight**
 
@@ -201,18 +201,18 @@ This release adds no new capabilities to the `niu` tool. It focuses on engineeri
 
 ### Documentation
 
-- document development requirements and commands ([b3c50e9](https://github.com/yangxu52/dsh-niu-shell/commit/b3c50e9fdfc5ed88ac93c01923d63b00b985ac51))
-- regenerate changelog with bilingual summary ([42d7909](https://github.com/yangxu52/dsh-niu-shell/commit/42d79098d2a596488adb766213c07d08cf0dd8e7))
+- document development requirements and commands ([b3c50e9](https://github.com/gravtide/niu-shell/commit/b3c50e9fdfc5ed88ac93c01923d63b00b985ac51))
+- regenerate changelog with bilingual summary ([42d7909](https://github.com/gravtide/niu-shell/commit/42d79098d2a596488adb766213c07d08cf0dd8e7))
 
 ### Miscellaneous Chores
 
-- template changelog highlight placeholders ([dcddb7e](https://github.com/yangxu52/dsh-niu-shell/commit/dcddb7e1851e3def405426dd9bd1ac35a2bcde52))
-- refine DSH version range and package metadata ([26c9950](https://github.com/yangxu52/dsh-niu-shell/commit/26c9950a34f7f693c703c9e76563fd31da4942c4))
-- set up pnpm, lint, hooks, and release workflow ([ed72f1f](https://github.com/yangxu52/dsh-niu-shell/commit/ed72f1f7519bc590fb082a44313d617c7f2eb3aa))
+- template changelog highlight placeholders ([dcddb7e](https://github.com/gravtide/niu-shell/commit/dcddb7e1851e3def405426dd9bd1ac35a2bcde52))
+- refine DSH version range and package metadata ([26c9950](https://github.com/gravtide/niu-shell/commit/26c9950a34f7f693c703c9e76563fd31da4942c4))
+- set up pnpm, lint, hooks, and release workflow ([ed72f1f](https://github.com/gravtide/niu-shell/commit/ed72f1f7519bc590fb082a44313d617c7f2eb3aa))
 
 ### Tests
 
-- migrate from node:test to Vitest ([c3c8d58](https://github.com/yangxu52/dsh-niu-shell/commit/c3c8d581929ecd23e99ed5118f98c223fa756287))
+- migrate from node:test to Vitest ([c3c8d58](https://github.com/gravtide/niu-shell/commit/c3c8d581929ecd23e99ed5118f98c223fa756287))
 
 ## 0.1.0 (2026-12-16)
 
@@ -233,19 +233,19 @@ This release adds no new capabilities to the `niu` tool. It focuses on engineeri
 
 ### Features
 
-- add bundled niu runtime and payload materializer ([b3f9cab](https://github.com/yangxu52/dsh-niu-shell/commit/b3f9cabbc233e9ba276f0ea0e0ace8d9c3928e59))
-- add niu process execution layer ([a94241c](https://github.com/yangxu52/dsh-niu-shell/commit/a94241ce427d0d369ce257dcb07ec0af4727b182))
-- add niu tool with sandbox and jobs integration ([b35a5e2](https://github.com/yangxu52/dsh-niu-shell/commit/b35a5e26da0b492c9e73b37ee74fa8de172bdf18))
+- add bundled niu runtime and payload materializer ([b3f9cab](https://github.com/gravtide/niu-shell/commit/b3f9cabbc233e9ba276f0ea0e0ace8d9c3928e59))
+- add niu process execution layer ([a94241c](https://github.com/gravtide/niu-shell/commit/a94241ce427d0d369ce257dcb07ec0af4727b182))
+- add niu tool with sandbox and jobs integration ([b35a5e2](https://github.com/gravtide/niu-shell/commit/b35a5e26da0b492c9e73b37ee74fa8de172bdf18))
 
 ### Documentation
 
-- document niu usage and verification ([665c560](https://github.com/yangxu52/dsh-niu-shell/commit/665c5608f81bf2fb837d69b45ef51513511f1133))
+- document niu usage and verification ([665c560](https://github.com/gravtide/niu-shell/commit/665c5608f81bf2fb837d69b45ef51513511f1133))
 
 ### Miscellaneous Chores
 
-- initialize repository ([d12fff3](https://github.com/yangxu52/dsh-niu-shell/commit/d12fff3b8ef0b14b8f8a052fb49a9cee6772c49d))
-- scaffold dsh-niu-shell package ([42e10d7](https://github.com/yangxu52/dsh-niu-shell/commit/42e10d7eadb05a3b4c83e79c9d220e7779e5c55d))
+- initialize repository ([d12fff3](https://github.com/gravtide/niu-shell/commit/d12fff3b8ef0b14b8f8a052fb49a9cee6772c49d))
+- scaffold dsh-niu-shell package ([42e10d7](https://github.com/gravtide/niu-shell/commit/42e10d7eadb05a3b4c83e79c9d220e7779e5c55d))
 
 ### Tests
 
-- retry Windows temp cleanup after process exit ([b02c71d](https://github.com/yangxu52/dsh-niu-shell/commit/b02c71d8c8753bf44ac5e0074d3dedb28878750a))
+- retry Windows temp cleanup after process exit ([b02c71d](https://github.com/gravtide/niu-shell/commit/b02c71d8c8753bf44ac5e0074d3dedb28878750a))

@@ -123,7 +123,7 @@
 
 ## 7. 构建、测试与发布
 
-- 仓库为 pnpm workspace monorepo：根 `package.json` 为 private，只放聚合脚本与工程化工具链依赖；唯一发布包位于 `packages/dsh-niu-shell/`，发布元数据、类型与测试随包。
+- 仓库为 pnpm workspace monorepo：根 `package.json` 为 private，只放聚合脚本与工程化工具链依赖；本文介绍的发布包位于 `packages/dsh-niu-shell/`，发布元数据、类型与测试随包。同仓库另有 `packages/pi-niu-shell/`（Pi 扩展，见其 README）。
 - `packages/dsh-niu-shell/tsdown.config.ts` 生成两类产物：Host 端 `dist/index.js` 及未打包的 ESM 模块（`@deepseek-ai/*` 与 Node 内置模块外部化）；浏览器端 `dist/client.js` 为 CJS 工厂，注册到宿主 `window.__ModuleLoader__`，React 由宿主提供。
 - 发布包仅包含 `dist`、`cordis.patch.yml`、`locale/*.json` 与 `icon.svg`，不包含 niu 运行时或开发预览文件。
 - 单元测试位于 `packages/dsh-niu-shell/test/unit/`，覆盖配置与共享校验、客户端逻辑与词典、运行时管理与探测、路由、注册生命周期、工具执行、输出、沙箱、jobs 与分层约束；集成测试位于 `packages/dsh-niu-shell/test/integration/`，默认跳过，设置 `DSH_NIU_IT=1` 后使用真实 `niu.exe` 与真实 jobs registry 运行。
