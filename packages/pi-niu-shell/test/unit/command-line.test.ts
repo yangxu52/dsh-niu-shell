@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import { test } from 'vitest'
+import { MAX_COMMAND_CHARS, TOO_LONG_GUIDANCE, commandLineProblem, quotedArgumentLength } from '@/core/process/command-line.js'
+
+test('the command text budget is 32000 characters', () => {
+  assert.equal(MAX_COMMAND_CHARS, 32000)
+  assert.match(TOO_LONG_GUIDANCE, /32000/)
+})
+
+test('quotedArgumentLength matches the MSVC/libuv quoting rules', () => {
+  assert.equal(quotedArgumentLength(''), 2)
+  assert.equal(quotedArgumentLength('plain'), 5)
+  assert.equal(quotedArgumentLength('a\\b'), 3)
+  assert.equal(quotedArgumentLength('a b'), 5)
+  assert.equal(quotedArgumentLength('a\\ b'), 6)
+  assert.equal(quotedArgumentLength('a b\\'), 7)
+  assert.equal(quotedArgumentLength('"'), 4)
+  assert.equal(quotedArgumentLength('a"b'), 6)
+  assert.equal(quotedArgumentLength('\\"'), 6)
+  assert.equal(quotedArgumentLength('""'), 6)
+})
+
+test('commandLineProblem honors the Windows budget with headroom', () => {
+  const budget = 32767 - 16
+  const exact = { program: 'p', args: ['a'.repeat(budget - 2)] }
+  assert.equal(commandLineProblem(exact), undefined)
+
+  const over = { program: 'p', args: ['a'.repeat(budget - 1)] }
+  assert.equal(commandLineProblem(over), TOO_LONG_GUIDANCE)
+})
+
+test('quote-heavy arguments are measured after escaping', () => {
+  const spec = { program: 'C:\\niu\\niu.exe', args: ['-c', '"'.repeat(MAX_COMMAND_CHARS)] }
+  assert.equal(commandLineProblem(spec), TOO_LONG_GUIDANCE)
+  assert.equal(quotedArgumentLength('"'.repeat(MAX_COMMAND_CHARS)), 2 * MAX_COMMAND_CHARS + 2)
+})
+
+test('a sandbox wrapper prefix can push an otherwise valid command over the limit', () => {
+  assert.equal(commandLineProblem({ program: 'C:\\niu\\niu.exe', args: ['-c', 'a'.repeat(MAX_COMMAND_CHARS)] }), undefined)
+  const padded = {
+    program: 'C:\\very-long-wrapper-prefix-'.repeat(8) + 'runner.exe',
+    args: ['--flag', 'b'.repeat(300), '--flag', 'c'.repeat(300), '-c', 'a'.repeat(MAX_COMMAND_CHARS)],
+  }
+  assert.equal(commandLineProblem(padded), TOO_LONG_GUIDANCE)
+})
