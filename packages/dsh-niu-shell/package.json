@@ -40,7 +40,7 @@
     "build": "tsdown",
     "test": "pnpm run build && pnpm run typecheck && vitest run",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
-    "release": "commit-and-tag-version --path . -t v",
+    "release": "commit-and-tag-version --path . -t dsh-niu-shell@",
     "prepack": "pnpm run build",
     "prepublishOnly": "pnpm test"
   },

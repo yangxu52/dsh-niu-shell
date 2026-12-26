@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['dsh-niu-shell@*']
 
 permissions:
   contents: write
@@ -30,13 +30,15 @@ jobs:
         run: pnpm ci
 
       - name: Verify tag matches package version
+        id: verify
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
           $version = (Get-Content packages/dsh-niu-shell/package.json -Raw | ConvertFrom-Json).version
-          if ($tag -ne "v$version") {
-            throw "Tag '$tag' does not match package version 'v$version'."
+          if ($tag -ne "dsh-niu-shell@$version") {
+            throw "Tag '$tag' does not match package version 'dsh-niu-shell@$version'."
           }
+          "prerelease=$($version.Contains('-'))" >> $env:GITHUB_OUTPUT
 
       - name: Run type check
         run: pnpm run typecheck
@@ -66,6 +68,6 @@ jobs:
       - name: Create GitHub release
         uses: softprops/action-gh-release@v3
         with:
-          name: dsh-niu-shell ${{ github.ref_name }}
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          name: ${{ github.ref_name }}
+          prerelease: ${{ steps.verify.outputs.prerelease == 'true' }}
           generate_release_notes: true
